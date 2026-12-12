@@ -19,15 +19,18 @@ class _PriceChartState extends State<PriceChart> {
 
   List<double> _series() {
     final r = Random('${widget.symbol}$range'.hashCode);
-    const n = 72;
-    final move = range == 0 ? widget.changePct / 100 : (r.nextDouble() * 0.5 - 0.12) * (range + 1) / 3;
-    final vol = widget.price * 0.004 * (range + 1);
-    final raw = <double>[0];
-    for (var i = 1; i < n; i++) {
-      raw.add(raw.last + (r.nextDouble() - 0.5) * vol);
+    const n = 48;
+    final pct = range == 0 ? (widget.changePct.abs() < 0.2 ? 1.2 : widget.changePct) : (r.nextDouble() * 30 - 6) * (range + 1) / 4;
+    final start = widget.price / (1 + pct / 100);
+    final vol = (widget.price - start).abs() * 0.18 + widget.price * 0.002;
+    var v = 0.0, m = 0.0;
+    final walk = <double>[];
+    for (var i = 0; i < n; i++) {
+      m = m * 0.7 + (r.nextDouble() - 0.5) * vol;
+      v += m;
+      walk.add(v);
     }
-    final start = widget.price / (1 + move);
-    return [for (var i = 0; i < n; i++) start + (widget.price - start) * i / (n - 1) + raw[i] - raw.last * i / (n - 1)];
+    return [for (var i = 0; i < n; i++) start + (widget.price - start) * i / (n - 1) + walk[i] - walk.last * i / (n - 1)];
   }
 
   @override
