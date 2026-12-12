@@ -21,22 +21,47 @@ class HomeScreen extends StatelessWidget {
           key: const Key('homeList'),
           children: [
             Container(
-              color: kGreen,
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 56),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF00703C), kGreen, Color(0xFF3CC47C)]),
+                borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
+              ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Hi, ${api.customerName.split(' ').first}', key: const Key('greeting'), style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 12),
+                Row(children: [
+                  Container(
+                    width: 36,
+                    height: 36,
+                    alignment: Alignment.center,
+                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                    child: const Text('K', style: TextStyle(color: kGreen, fontSize: 20, fontWeight: FontWeight.w900)),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text('Hi, ${api.customerName.split(' ').first}', key: const Key('greeting'), style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700))),
+                  const Icon(Icons.notifications_none, color: Colors.white),
+                ]),
+                const SizedBox(height: 18),
                 const Text('Total assets', style: TextStyle(color: Colors.white70)),
-                Text(thb(api.totalThb), key: const Key('totalAssets'), style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
-                Text('K Points ${api.points}', style: const TextStyle(color: Colors.white70)),
+                Text(thb(api.totalThb), key: const Key('totalAssets'), style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(20)),
+                  child: Text('K Points ${api.points}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12)),
+                ),
               ]),
             ),
-            Padding(
-              padding: const EdgeInsets.all(12),
+            Container(
+              transform: Matrix4.translationValues(0, -36, 0),
+              margin: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: const [BoxShadow(color: Color(0x1A00502A), blurRadius: 18, offset: Offset(0, 6))],
+              ),
               child: Wrap(
-                spacing: 8,
                 runSpacing: 8,
-                alignment: WrapAlignment.spaceBetween,
+                alignment: WrapAlignment.spaceAround,
                 children: [
                   _action(context, 'qa_transfer', Icons.send, 'Transfer', () => _push(context, const TransferPage())),
                   _action(context, 'qa_fx', Icons.currency_exchange, 'Exchange', () => _push(context, const FxPage())),
@@ -74,6 +99,10 @@ class HomeScreen extends StatelessWidget {
             const SectionTitle('Trending now'),
             for (final a in trending)
               ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: const Color(0xFFDDF5E6),
+                  child: Text(a.symbol.substring(0, 1), style: const TextStyle(color: kGreen, fontWeight: FontWeight.w800)),
+                ),
                 tileColor: Colors.white,
                 title: Text(a.symbol, style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Text(a.name),
@@ -91,15 +120,23 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _action(BuildContext c, String key, IconData icon, String label, VoidCallback onTap) => SizedBox(
-        width: 100,
+        width: 104,
         child: InkWell(
           key: Key(key),
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-            child: Column(children: [Icon(icon, color: kGreen), const SizedBox(height: 4), Text(label)]),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(color: const Color(0xFFE8F7EE), borderRadius: BorderRadius.circular(14)),
+                child: Icon(icon, color: kGreen),
+              ),
+              const SizedBox(height: 6),
+              Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            ]),
           ),
         ),
       );

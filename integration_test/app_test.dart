@@ -6,11 +6,15 @@ import 'package:kbank_invest/main.dart';
 
 /// Drives every main flow past login on a real simulator/emulator.
 /// Screenshots are taken by the driver script between steps.
+const _pace = int.fromEnvironment('PACE_MS');
+
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   Future<void> shot(WidgetTester t, String name) async {
     await t.pumpAndSettle();
+    // ignore: avoid_print
+    print('STEP $name ${DateTime.now().millisecondsSinceEpoch}');
     try {
       await binding.takeScreenshot(name);
     } catch (_) {}
@@ -21,6 +25,10 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
     }
     await t.pumpAndSettle();
+    if (_pace > 0) {
+      await Future<void>.delayed(const Duration(milliseconds: _pace));
+      await t.pump();
+    }
   }
 
   Future<void> enter(WidgetTester t, String key, String text) async {
