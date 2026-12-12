@@ -43,12 +43,14 @@ void main() {
   Future<void> enter(WidgetTester t, String key, String text) async {
     final f = await reveal(t, key);
     await t.tap(f);
-    await t.pump(const Duration(milliseconds: 200));
+    await t.pumpAndSettle();
+    await reveal(t, key);
     await t.enterText(f, text);
     await t.pump(const Duration(milliseconds: 200));
-    expect((t.widget<TextField>(f)).controller!.text, text);
     FocusManager.instance.primaryFocus?.unfocus();
     await t.pumpAndSettle(const Duration(milliseconds: 300));
+    await reveal(t, key);
+    expect((t.widget<TextField>(f)).controller!.text, text);
   }
 
   Future<void> tap(WidgetTester t, String key) async {
