@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:integration_test/integration_test_driver_extended.dart';
 
@@ -9,6 +10,10 @@ Future<void> main() async {
       f.parent.createSync(recursive: true);
       f.writeAsBytesSync(bytes);
       return true;
+    },
+    responseDataCallback: (data) async {
+      final steps = data?['steps'];
+      if (steps != null) File('$dir/steps.json').writeAsStringSync(jsonEncode(steps));
     },
   );
 }

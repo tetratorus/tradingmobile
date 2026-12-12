@@ -14,8 +14,8 @@ void main() {
       MockApi(latency: const Duration(milliseconds: 50), streaming: false),
       (t, name) async {
         await t.pumpAndSettle();
-        // ignore: avoid_print
-        print('STEP $name ${DateTime.now().millisecondsSinceEpoch}');
+        final steps = ((binding.reportData ??= {})['steps'] ??= <Map<String, Object>>[]) as List;
+        steps.add({'name': name, 'ms': DateTime.now().millisecondsSinceEpoch});
         if (!converted) {
           try {
             await binding.convertFlutterSurfaceToImage();
