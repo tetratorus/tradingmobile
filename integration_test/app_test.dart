@@ -31,9 +31,17 @@ void main() {
     }
   }
 
-  Future<void> enter(WidgetTester t, String key, String text) async {
+  Future<Finder> reveal(WidgetTester t, String key) async {
     final f = find.byKey(Key(key));
+    if (f.evaluate().isEmpty) {
+      await t.scrollUntilVisible(f, 150, scrollable: find.byType(Scrollable).last);
+    }
     await t.ensureVisible(f);
+    return f;
+  }
+
+  Future<void> enter(WidgetTester t, String key, String text) async {
+    final f = await reveal(t, key);
     await t.tap(f);
     await t.pump(const Duration(milliseconds: 200));
     await t.enterText(f, text);
@@ -44,8 +52,7 @@ void main() {
   }
 
   Future<void> tap(WidgetTester t, String key) async {
-    final f = find.byKey(Key(key));
-    await t.ensureVisible(f);
+    final f = await reveal(t, key);
     ScaffoldMessenger.maybeOf(t.element(f))?.clearSnackBars();
     await t.pumpAndSettle();
     await t.tap(f);

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../format.dart';
 import '../main.dart';
+import '../widgets/price_chart.dart';
 
 class InvestScreen extends StatelessWidget {
   const InvestScreen({super.key});
@@ -91,7 +92,9 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
             ]),
             const SizedBox(height: 4),
             const Text('Live price (streaming every 2s)', style: TextStyle(color: Colors.black45, fontSize: 12)),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            PriceChart(symbol: a.symbol, price: a.price, changePct: a.changePct),
+            const SizedBox(height: 12),
             Card(
               child: ListTile(
                 title: const Text('Your position'),
@@ -195,7 +198,9 @@ class _GoldPanelState extends State<GoldPanel> {
             const SizedBox(width: 10),
             ChangeText(g.changePct),
           ]),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
+          PriceChart(symbol: 'GOLD', price: g.price, changePct: g.changePct),
+          const SizedBox(height: 12),
           Card(child: ListTile(title: const Text('Your gold'), subtitle: Text('${api.goldGram.toStringAsFixed(4)} g · ${thb(api.goldThb)}', key: const Key('goldHolding')))),
           const SizedBox(height: 12),
           SegmentedButton<bool>(
