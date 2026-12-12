@@ -23,7 +23,7 @@ class HomeScreen extends StatelessWidget {
             Container(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 56),
               decoration: const BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF00703C), kGreen, Color(0xFF3CC47C)]),
+                gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF00703C), Color(0xFF28B463)]),
                 borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
               ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
