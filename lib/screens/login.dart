@@ -66,16 +66,25 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: kGreen,
+      backgroundColor: kTealDark,
       body: SafeArea(
         child: Column(
           children: [
-            const SizedBox(height: 32),
-            const Icon(Icons.savings, color: Colors.white, size: 56),
-            const SizedBox(height: 8),
-            const Text('K Invest', style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
-            const Text('Save · Invest · Spend · Insure', style: TextStyle(color: Colors.white70)),
-            const SizedBox(height: 24),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 0),
+              child: Row(children: [
+                Text('ธนาคารกสิกรไทย · KASIKORNBANK', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600)),
+                Spacer(),
+                LangToggle(dark: true),
+              ]),
+            ),
+            const SizedBox(height: 20),
+            const KBankEmblem(size: 56),
+            const SizedBox(height: 12),
+            const KPlusWordmark(dark: true, size: 30),
+            const SizedBox(height: 6),
+            const Text('ออม · ลงทุน · ใช้จ่าย · Save · Invest · Spend', style: TextStyle(color: Color(0xFFB7DDD7), fontSize: 13)),
+            const SizedBox(height: 22),
             Expanded(
               child: Container(
                 width: double.infinity,
@@ -94,7 +103,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final children = <Widget>[];
     if (step == 0) {
       children.addAll([
-        const Text('Sign in', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+        const Text('เข้าสู่ระบบ · Sign in', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
         const SizedBox(height: 16),
         TextField(
           key: const Key('phoneField'),
@@ -107,7 +116,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ]);
     } else if (step == 1) {
       children.addAll([
-        const Text('Enter OTP', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+        const Text('ยืนยันรหัส OTP · Enter OTP', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
         Text('Sent to ${phone.text} · Ref $ref'),
         const SizedBox(height: 16),
         TextField(
@@ -121,7 +130,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ]);
     } else {
       children.addAll([
-        const Text('Enter your PIN', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700), textAlign: TextAlign.center),
+        const Text('ใส่รหัส PIN · Enter your PIN', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700), textAlign: TextAlign.center),
         const Text('Demo PIN: ${MockApi.demoPin}', textAlign: TextAlign.center),
         const SizedBox(height: 16),
         Row(

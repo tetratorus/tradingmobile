@@ -158,7 +158,7 @@ class CardPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Debit card')),
+      appBar: AppBar(title: const Text('บัตรเดบิต · K Debit Card')),
       body: ListenableBuilder(
         listenable: api,
         builder: (context, _) => ListView(padding: const EdgeInsets.all(16), children: [
@@ -168,10 +168,10 @@ class CardPage extends StatelessWidget {
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(18),
-                gradient: LinearGradient(colors: api.cardFrozen ? [Colors.grey, Colors.blueGrey] : [const Color(0xFF064E2A), kGreen]),
+                gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: api.cardFrozen ? [const Color(0xFF546266), const Color(0xFF333F42)] : [kTealDark, kTeal]),
               ),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                const Text('K Global Debit', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)),
+                const Row(children: [KBankEmblem(size: 28), SizedBox(width: 8), Text('K Global Debit', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)), Spacer(), KPlusWordmark(dark: true, size: 16)]),
                 const Text('5412 75•• •••• 4821', style: TextStyle(color: Colors.white, fontSize: 20, letterSpacing: 2)),
                 Text(api.cardFrozen ? 'FROZEN' : 'Mastercard · multi-currency', key: const Key('cardState'), style: const TextStyle(color: Colors.white70)),
               ]),
@@ -181,11 +181,11 @@ class CardPage extends StatelessWidget {
           SwitchListTile(
             key: const Key('cardFreeze'),
             tileColor: Colors.white,
-            title: const Text('Freeze card'),
+            title: const Text('ระงับบัตรชั่วคราว · Freeze card'),
             value: api.cardFrozen,
             onChanged: (v) => runAction(context, () => api.setCardFrozen(v), v ? 'Card frozen' : 'Card unfrozen'),
           ),
-          ListTile(tileColor: Colors.white, title: const Text('Daily spending limit'), trailing: Text(thb(api.cardDailyLimit))),
+          ListTile(tileColor: Colors.white, title: const Text('วงเงินใช้จ่ายต่อวัน · Daily limit'), trailing: Text(thb(api.cardDailyLimit))),
           const ListTile(tileColor: Colors.white, title: Text('Spend abroad in USD from your FCD wallet'), leading: Icon(Icons.flight)),
         ]),
       ),

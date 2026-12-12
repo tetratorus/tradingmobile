@@ -91,7 +91,7 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
               ChangeText(a.changePct),
             ]),
             const SizedBox(height: 4),
-            const Text('Live price (streaming every 2s)', style: TextStyle(color: Colors.black45, fontSize: 12)),
+            const Text('ราคาเรียลไทม์ · Live price (K+ Market)', style: TextStyle(color: Color(0xFF5B7470), fontSize: 12)),
             const SizedBox(height: 12),
             PriceChart(symbol: a.symbol, price: a.price, changePct: a.changePct),
             const SizedBox(height: 12),
@@ -192,7 +192,7 @@ class _GoldPanelState extends State<GoldPanel> {
       builder: (context, _) {
         final g = api.assets['GOLD']!;
         return ListView(padding: const EdgeInsets.all(16), children: [
-          const Text('Gold 99.99%', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const Text('ทองคำ 99.99% · Gold 99.99%', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: kTealDark)),
           Row(children: [
             Text('${thb(g.price)}/g', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
             const SizedBox(width: 10),

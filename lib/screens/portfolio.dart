@@ -5,7 +5,7 @@ import 'invest.dart';
 
 class PortfolioScreen extends StatelessWidget {
   const PortfolioScreen({super.key});
-  static const colors = [Color(0xFF00A950), Color(0xFF3FB6FF), Color(0xFFFFB020), Color(0xFF8E6CFF), Color(0xFFFF6B6B), Color(0xFF26C6DA)];
+  static const colors = [kAqua, kGold, kGreen, kTeal, Color(0xFF5B8DEF), Color(0xFFE56B55)];
 
   @override
   Widget build(BuildContext context) {
@@ -15,12 +15,26 @@ class PortfolioScreen extends StatelessWidget {
         final alloc = api.allocation.entries.where((e) => e.value > 0).toList();
         final total = api.totalThb;
         return ListView(padding: const EdgeInsets.all(12), children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Net worth', style: TextStyle(color: Colors.black54)),
-                Text(thb(total), key: const Key('netWorth'), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xFFD7ECE6)),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const KPlusWordmark(dark: false, size: 18),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(color: const Color(0xFFE0F5EE), borderRadius: BorderRadius.circular(12)),
+                  child: const Text('สินทรัพย์ของฉัน', style: TextStyle(color: kTealDark, fontSize: 11, fontWeight: FontWeight.w700)),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              const Text('มูลค่าสินทรัพย์รวม · Net worth', style: TextStyle(color: Color(0xFF5B7470), fontSize: 12)),
+              Text(thb(total), key: const Key('netWorth'), style: const TextStyle(color: kTealDark, fontSize: 28, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 10),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(6),
@@ -37,10 +51,9 @@ class PortfolioScreen extends StatelessWidget {
                     Expanded(child: Text(alloc[i].key)),
                     Text('${(alloc[i].value / total * 100).toStringAsFixed(1)}%  ${thb(alloc[i].value)}'),
                   ]),
-              ]),
-            ),
+            ]),
           ),
-          const SectionTitle('Holdings'),
+          const SectionTitle('พอร์ตการลงทุน · Holdings'),
           for (final k in api.holdings.keys)
             Builder(builder: (context) {
               final a = api.assets[k]!;
@@ -55,7 +68,7 @@ class PortfolioScreen extends StatelessWidget {
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AssetDetailPage(symbol: k))),
               );
             }),
-          const SectionTitle('Orders'),
+          const SectionTitle('รายการคำสั่ง · Orders'),
           if (api.orders.isEmpty) const ListTile(tileColor: Colors.white, title: Text('No orders yet')),
           for (final o in api.orders.take(10))
             ListTile(
