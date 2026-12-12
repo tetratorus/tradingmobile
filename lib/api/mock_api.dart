@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 
-/// In-app mock backend. Route names mirror the service map extracted from
-/// the Dime! client (/public, /protect, /secure + per-domain BFFs).
+/// In-app mock backend organised as per-domain services behind
+/// /public, /protect and /secure route groups.
 class ApiException implements Exception {
   final String message;
   ApiException(this.message);

@@ -22,7 +22,7 @@ class KApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'K Dime',
+      title: 'K Invest',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: kGreen, primary: kGreen),

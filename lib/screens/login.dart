@@ -73,7 +73,7 @@ class _LoginScreenState extends State<LoginScreen> {
             const SizedBox(height: 32),
             const Icon(Icons.savings, color: Colors.white, size: 56),
             const SizedBox(height: 8),
-            const Text('K Dime', style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
+            const Text('K Invest', style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
             const Text('Save · Invest · Spend · Insure', style: TextStyle(color: Colors.white70)),
             const SizedBox(height: 24),
             Expanded(

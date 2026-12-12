@@ -1,17 +1,25 @@
-# kbank_dime
+# K Invest
 
-A new Flutter project.
+K Bank's save, invest, spend and insure app, built in Flutter for iOS and Android. It runs against an in-app mock backend, so no account or network is needed.
 
-## Getting Started
+## Demo login
 
-This project is a starting point for a Flutter application.
+- Phone `0812345678`, OTP `123456`, PIN `123456`
+- Or tap **Use demo account** on the login screen
 
-A few resources to get you started if this is your first Flutter project:
+## Features
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Savings and transfers, FX/USD wallet, US fractional stocks, Thai stocks (board lots of 100), mutual funds with monthly DCA, gold, debit card freeze, consolidated portfolio, guru portfolios, missions and points, KYC status and an API call log.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Run and test
+
+```sh
+flutter pub get
+flutter run                      # any iOS Simulator or Android emulator
+flutter test                     # full journey as a widget test
+SHOT_DIR=screenshots/ios flutter drive \
+  --driver=test_driver/integration_test.dart \
+  --target=integration_test/app_test.dart -d <device-id>
+```
+
+`flutter drive` runs the whole journey past login on a device and writes one screenshot per screen to `$SHOT_DIR`.

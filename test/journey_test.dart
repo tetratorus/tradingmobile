@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kbank_dime/api/mock_api.dart';
-import 'package:kbank_dime/main.dart';
+import 'package:kbank_invest/api/mock_api.dart';
+import 'package:kbank_invest/main.dart';
 
 /// Drives every main flow past login on a real simulator/emulator.
 /// Screenshots are taken by the driver script between steps.

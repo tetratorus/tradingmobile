@@ -1,4 +1,4 @@
-package com.kbank.demo.kbank_dime
+package com.kbank.demo.kinvest
 
 import io.flutter.embedding.android.FlutterActivity
 
