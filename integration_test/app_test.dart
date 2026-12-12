@@ -157,9 +157,9 @@ void main() {
 
     // Portfolio, social, missions
     await tap(t, 'tab_portfolio');
+    await shot(t, '12_portfolio');
     await t.scrollUntilVisible(find.byKey(const Key('holding_TSLA')), 200, scrollable: find.byType(Scrollable).first);
     expect(find.byKey(const Key('holding_TSLA')), findsOneWidget);
-    await shot(t, '12_portfolio');
     await tap(t, 'openSocial');
     await tap(t, 'follow_g2');
     expect(backend.gurus[1].following, isTrue);
