@@ -1,0 +1,1376 @@
+openapi: 3.1.0
+info:
+  title: K+ Invest Microservices REST Contract
+  version: 1.0.0
+  description: >
+    Unified REST contract for the 8 K+ Invest domain microservices behind
+    /public, /protect, and /secure route groups.
+
+x-services:
+  - id: auth-kyc
+    title: Auth, Session & KYC Service
+    port: 8001
+    prefixes: [/public/auth, /protect/auth, /secure/profile, /secure/kyc]
+  - id: cash-transfer
+    title: Cash Savings & Transfers Service
+    port: 8002
+    prefixes: [/secure/save, /secure/transfer]
+  - id: fx-fcd
+    title: Multi-Currency FX & FCD Wallet Service
+    port: 8003
+    prefixes: [/public/fx, /secure/fx, /secure/fcd]
+  - id: equities-market
+    title: US & Thai Equities, Live Quotes & Candles Service
+    port: 8004
+    prefixes: [/public/market, /secure/stock-order, /secure/watchlist]
+  - id: funds-dca
+    title: KAsset Mutual Funds & Monthly DCA Service
+    port: 8005
+    prefixes: [/public/funds, /secure/funds, /secure/dca]
+  - id: gold
+    title: Digital Gold 99.99% Trading Service
+    port: 8006
+    prefixes: [/public/gold, /secure/gold]
+  - id: cards
+    title: K Global Debit Card Controls Service
+    port: 8007
+    prefixes: [/secure/card]
+  - id: portfolio-social
+    title: Portfolio Ledger, Guru Portfolios, Missions & API Audit Service
+    port: 8008
+    prefixes: [/secure/portfolio, /secure/social, /secure/missions, /secure/audit]
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      description: >
+        Demo token (`Bearer demo-kinvest-token`), issued HMAC-SHA256 token, or
+        omitted in unauthenticated demo mode (when KINVEST_REQUIRE_AUTH is false).
+
+  parameters:
+    CandleRange:
+      name: range
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [1D, 1W, 1M, 3M, 1Y, ALL]
+        default: 1M
+
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, service]
+      properties:
+        status: { type: string, example: ok }
+        service: { type: string }
+        version: { type: string }
+        port: { type: integer, nullable: true }
+
+    ErrorResponse:
+      type: object
+      required: [detail]
+      properties:
+        detail: { type: string }
+
+    Candle:
+      type: object
+      required: [ts, open, high, low, close]
+      properties:
+        ts: { type: integer, description: Unix epoch seconds }
+        open: { type: number }
+        high: { type: number }
+        low: { type: number }
+        close: { type: number }
+        volume: { type: number, nullable: true }
+
+    UserProfile:
+      type: object
+      required: [id, phone, customer_name, language, verified]
+      properties:
+        id: { type: string }
+        phone: { type: string, example: "0812345678" }
+        customer_name: { type: string, example: Somchai Jaidee }
+        email: { type: string }
+        language: { type: string, enum: [th, en] }
+        biometric_enabled: { type: boolean }
+        insurance_active: { type: boolean }
+        verified: { type: boolean }
+        points: { type: integer }
+
+    AuthTokenResponse:
+      type: object
+      required: [access_token, token_type, user]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, example: bearer }
+        user: { $ref: "#/components/schemas/UserProfile" }
+
+    KycStatusResponse:
+      type: object
+      required: [status, steps]
+      properties:
+        status:
+          type: object
+          additionalProperties: { type: string }
+          description: Map of KYC label to status string (matches Flutter KycPage)
+        steps:
+          type: array
+          items:
+            type: object
+            required: [id, label, status]
+            properties:
+              id: { type: string }
+              label: { type: string }
+              status: { type: string }
+              updated_at: { type: string, format: date-time }
+
+    SaveAccount:
+      type: object
+      required: [account_no, currency, balance_thb, interest_rate_pa, accrued_interest_thb]
+      properties:
+        account_no: { type: string, example: 123-4-56789-0 }
+        currency: { type: string, example: THB }
+        balance_thb: { type: number, example: 125430.5 }
+        interest_rate_pa: { type: number, example: 1.5 }
+        accrued_interest_thb: { type: number, example: 82.14 }
+
+    Transaction:
+      type: object
+      required: [id, title, account, category, amount, currency, created_at]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        account: { type: string, enum: [SAVE, FCD, CARD, INVEST] }
+        category: { type: string }
+        amount: { type: number }
+        currency: { type: string }
+        ref_code: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    FxRate:
+      type: object
+      required: [currency, pair, buy_thb, sell_thb, mid_thb, source, updated_at]
+      properties:
+        currency: { type: string, example: USD }
+        pair: { type: string, example: USDTHB }
+        buy_thb: { type: number, example: 34.25 }
+        sell_thb: { type: number, example: 34.05 }
+        mid_thb: { type: number, example: 34.15 }
+        source: { type: string, example: yahoo_finance }
+        updated_at: { type: string, format: date-time }
+
+    FcdWallet:
+      type: object
+      required: [currency, account_no, balance]
+      properties:
+        currency: { type: string, enum: [USD, JPY, EUR, GBP, SGD] }
+        account_no: { type: string }
+        balance: { type: number }
+        value_thb: { type: number }
+
+    Asset:
+      type: object
+      required: [symbol, name, market, currency, price, prev_close, change_pct]
+      properties:
+        symbol: { type: string, example: AAPL }
+        name: { type: string, example: Apple Inc. }
+        market: { type: string, enum: [US, TH, FUND, GOLD] }
+        currency: { type: string, enum: [USD, THB] }
+        price: { type: number }
+        prev_close: { type: number }
+        change_pct: { type: number }
+        volume: { type: number, nullable: true }
+        source: { type: string }
+
+    Order:
+      type: object
+      required: [id, symbol, market, side, order_type, qty, price, amount, currency, status, created_at]
+      properties:
+        id: { type: string }
+        symbol: { type: string }
+        market: { type: string, enum: [US, TH, FUND, GOLD] }
+        side: { type: string, enum: [BUY, SELL] }
+        order_type: { type: string, enum: [MARKET, LIMIT] }
+        qty: { type: number }
+        price: { type: number }
+        amount: { type: number }
+        currency: { type: string, enum: [USD, THB] }
+        status: { type: string, example: FILLED }
+        created_at: { type: string, format: date-time }
+
+    MutualFund:
+      type: object
+      required: [symbol, name, nav, prev_nav, change_pct, risk_level, expense_ratio, category, min_investment_thb]
+      properties:
+        symbol: { type: string, example: K-USA-A }
+        name: { type: string, example: K US Equity Fund }
+        nav: { type: number, example: 18.4521 }
+        prev_nav: { type: number }
+        change_pct: { type: number }
+        risk_level: { type: integer, minimum: 1, maximum: 8 }
+        expense_ratio: { type: number }
+        category: { type: string }
+        min_investment_thb: { type: number, example: 100.0 }
+        fact_sheet: { type: object, additionalProperties: true }
+
+    DcaPlan:
+      type: object
+      required: [id, symbol, amount_thb, day_of_month, status, created_at]
+      properties:
+        id: { type: string }
+        symbol: { type: string }
+        amount_thb: { type: number }
+        day_of_month: { type: integer, minimum: 1, maximum: 28 }
+        status: { type: string, enum: [ACTIVE, PAUSED] }
+        created_at: { type: string, format: date-time }
+
+    GoldPrice:
+      type: object
+      required: [symbol, name, price_thb_per_gram, buy_price, sell_price, prev_close, change_pct, source, updated_at]
+      properties:
+        symbol: { type: string, example: GOLD }
+        name: { type: string, example: "Gold 99.99% (per gram)" }
+        price_thb_per_gram: { type: number, example: 2985.0 }
+        buy_price: { type: number }
+        sell_price: { type: number }
+        prev_close: { type: number }
+        change_pct: { type: number }
+        spot_usd_oz: { type: number, nullable: true }
+        usd_thb: { type: number, nullable: true }
+        source: { type: string }
+        updated_at: { type: string, format: date-time }
+
+    CardState:
+      type: object
+      required: [masked_number, network, product, frozen, daily_limit_thb, online_enabled, overseas_enabled, contactless_enabled, fcd_usd_auto_spend]
+      properties:
+        masked_number: { type: string, example: "5412 75** **** 4821" }
+        network: { type: string, example: Mastercard }
+        product: { type: string, example: K Global Debit }
+        frozen: { type: boolean }
+        daily_limit_thb: { type: number, example: 50000.0 }
+        online_enabled: { type: boolean }
+        overseas_enabled: { type: boolean }
+        contactless_enabled: { type: boolean }
+        fcd_usd_auto_spend: { type: boolean }
+
+    HoldingDetail:
+      type: object
+      required: [symbol, name, market, currency, qty, cost, price, value_thb, cost_thb, pnl_thb, pnl_pct]
+      properties:
+        symbol: { type: string }
+        name: { type: string }
+        market: { type: string, enum: [US, TH, FUND, GOLD] }
+        currency: { type: string }
+        qty: { type: number }
+        cost: { type: number }
+        price: { type: number }
+        value_thb: { type: number }
+        cost_thb: { type: number }
+        pnl_thb: { type: number }
+        pnl_pct: { type: number }
+
+    GuruPortfolio:
+      type: object
+      required: [id, owner, title, ytd, top, followers, following]
+      properties:
+        id: { type: string }
+        owner: { type: string }
+        title: { type: string }
+        ytd: { type: number }
+        top: { type: array, items: { type: string } }
+        followers: { type: integer }
+        following: { type: boolean }
+
+    Mission:
+      type: object
+      required: [id, title, reward, done, claimed]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        reward: { type: integer }
+        done: { type: boolean }
+        claimed: { type: boolean }
+
+    AuditLogEntry:
+      type: object
+      required: [id, at, service, method, path, status, duration_ms]
+      properties:
+        id: { type: integer }
+        at: { type: string, format: date-time }
+        service: { type: string }
+        method: { type: string }
+        path: { type: string }
+        status: { type: integer }
+        duration_ms: { type: number }
+
+paths:
+  /health:
+    get:
+      summary: Service liveness check (exposed by every service)
+      responses:
+        "200":
+          description: Service healthy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HealthResponse" }
+
+  # ==================== 1. auth-kyc (8001) ====================
+  /public/auth/otp/request:
+    post:
+      tags: [auth-kyc]
+      summary: Request 6-digit login OTP for Thai mobile number (demo 0812345678)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: { type: string, pattern: "^0\\d{9}$" }
+      responses:
+        "200":
+          description: OTP issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ref, phone, expires_in]
+                properties:
+                  ref: { type: string, example: REF-4821 }
+                  phone: { type: string }
+                  expires_in: { type: integer, example: 300 }
+
+  /public/auth/otp/verify:
+    post:
+      tags: [auth-kyc]
+      summary: Verify OTP (demo 123456)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, otp]
+              properties:
+                phone: { type: string }
+                otp: { type: string }
+      responses:
+        "200":
+          description: OTP verified
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verified, phone]
+                properties:
+                  verified: { type: boolean }
+                  phone: { type: string }
+
+  /public/auth/demo-login:
+    post:
+      tags: [auth-kyc]
+      summary: One-click demo account login (Somchai Jaidee)
+      responses:
+        "200":
+          description: Demo token issued
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthTokenResponse" }
+
+  /protect/auth/pin/verify:
+    post:
+      tags: [auth-kyc]
+      summary: Verify 6-digit PIN (demo 123456) and issue session token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pin]
+              properties:
+                phone: { type: string }
+                pin: { type: string }
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthTokenResponse" }
+
+  /protect/auth/signout:
+    post:
+      tags: [auth-kyc]
+      security: [{ BearerAuth: [] }]
+      summary: Revoke current bearer token
+      responses:
+        "200":
+          description: Signed out
+
+  /protect/auth/session:
+    get:
+      tags: [auth-kyc]
+      security: [{ BearerAuth: [] }]
+      summary: Inspect current authenticated session
+      responses:
+        "200":
+          description: Session info
+
+  /secure/profile:
+    get:
+      tags: [auth-kyc]
+      security: [{ BearerAuth: [] }]
+      summary: Get customer profile
+      responses:
+        "200":
+          description: Customer profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserProfile" }
+
+  /secure/profile/preferences:
+    patch:
+      tags: [auth-kyc]
+      security: [{ BearerAuth: [] }]
+      summary: Update language (th/en) or biometric preference
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                language: { type: string, enum: [th, en] }
+                biometric_enabled: { type: boolean }
+      responses:
+        "200":
+          description: Updated profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UserProfile" }
+
+  /secure/kyc/status:
+    get:
+      tags: [auth-kyc]
+      security: [{ BearerAuth: [] }]
+      summary: Get KYC / NDID verification status and steps
+      responses:
+        "200":
+          description: KYC status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KycStatusResponse" }
+
+  /secure/kyc/steps/{step_id}:
+    post:
+      tags: [auth-kyc]
+      security: [{ BearerAuth: [] }]
+      summary: Submit or update a KYC verification step
+      parameters:
+        - name: step_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string }
+      responses:
+        "200":
+          description: Updated KYC status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/KycStatusResponse" }
+
+  # ==================== 2. cash-transfer (8002) ====================
+  /secure/save/account:
+    get:
+      tags: [cash-transfer]
+      security: [{ BearerAuth: [] }]
+      summary: Get K Save THB account balance and 1.5% p.a. accrued interest
+      responses:
+        "200":
+          description: K Save account
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SaveAccount" }
+
+  /secure/save/deposit:
+    post:
+      tags: [cash-transfer]
+      security: [{ BearerAuth: [] }]
+      summary: Deposit THB into K Save
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { type: number, exclusiveMinimum: 0 }
+                note: { type: string }
+      responses:
+        "200":
+          description: Updated balance and transaction
+
+  /secure/save/withdraw:
+    post:
+      tags: [cash-transfer]
+      security: [{ BearerAuth: [] }]
+      summary: Withdraw THB from K Save
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount: { type: number, exclusiveMinimum: 0 }
+                note: { type: string }
+      responses:
+        "200":
+          description: Updated balance and transaction
+
+  /secure/save/transactions:
+    get:
+      tags: [cash-transfer]
+      security: [{ BearerAuth: [] }]
+      summary: List paginated transactions with optional account & category filters
+      parameters:
+        - name: account
+          in: query
+          schema: { type: string, enum: [SAVE, FCD, CARD, INVEST] }
+        - name: category
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20, maximum: 100 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: Paginated transaction list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, limit, offset]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Transaction" } }
+                  total: { type: integer }
+                  limit: { type: integer }
+                  offset: { type: integer }
+
+  /secure/transfer/banks:
+    get:
+      tags: [cash-transfer]
+      security: [{ BearerAuth: [] }]
+      summary: List supported Thai banks and PromptPay
+      responses:
+        "200":
+          description: Bank list
+
+  /secure/transfer/confirm:
+    post:
+      tags: [cash-transfer]
+      security: [{ BearerAuth: [] }]
+      summary: Confirm PromptPay or Thai interbank transfer from K Save
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bank, account, amount]
+              properties:
+                bank: { type: string, enum: [KBANK, SCB, BBL, KTB, KKP, PromptPay] }
+                account: { type: string, minLength: 10 }
+                amount: { type: number, exclusiveMinimum: 0 }
+                note: { type: string }
+      responses:
+        "200":
+          description: Transfer confirmed
+
+  # ==================== 3. fx-fcd (8003) ====================
+  /public/fx/rates:
+    get:
+      tags: [fx-fcd]
+      summary: Get live THB FX buy/sell rates (USD, JPY, EUR, GBP, SGD) with Yahoo Finance + fallback
+      responses:
+        "200":
+          description: FX rate list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [base, rates]
+                properties:
+                  base: { type: string, example: THB }
+                  rates: { type: array, items: { $ref: "#/components/schemas/FxRate" } }
+
+  /public/fx/history:
+    get:
+      tags: [fx-fcd]
+      summary: Get historical FX rate candles for a currency pair
+      parameters:
+        - name: pair
+          in: query
+          schema: { type: string, default: USDTHB }
+        - $ref: "#/components/parameters/CandleRange"
+      responses:
+        "200":
+          description: Historical FX candles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Candle" }
+
+  /secure/fcd/wallets:
+    get:
+      tags: [fx-fcd]
+      security: [{ BearerAuth: [] }]
+      summary: List multi-currency FCD wallets (USD, JPY, EUR, GBP, SGD)
+      responses:
+        "200":
+          description: FCD wallets
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [wallets]
+                properties:
+                  wallets: { type: array, items: { $ref: "#/components/schemas/FcdWallet" } }
+
+  /secure/fx/order:
+    post:
+      tags: [fx-fcd]
+      security: [{ BearerAuth: [] }]
+      summary: Buy or sell foreign currency against THB K Save balance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currency, side, amount]
+              properties:
+                currency: { type: string, enum: [USD, JPY, EUR, GBP, SGD], default: USD }
+                side: { type: string, enum: [BUY, SELL] }
+                amount: { type: number, exclusiveMinimum: 0 }
+      responses:
+        "200":
+          description: FX conversion executed
+
+  /secure/fx/ledger:
+    get:
+      tags: [fx-fcd]
+      security: [{ BearerAuth: [] }]
+      summary: Get FX conversion ledger
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+      responses:
+        "200":
+          description: FX ledger entries
+
+  # ==================== 4. equities-market (8004) ====================
+  /public/market/assets:
+    get:
+      tags: [equities-market]
+      summary: List US and Thai SET equity quotes
+      parameters:
+        - name: market
+          in: query
+          schema: { type: string, enum: [US, TH] }
+      responses:
+        "200":
+          description: Asset quotes
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Asset" }
+
+  /public/market/assets/{symbol}:
+    get:
+      tags: [equities-market]
+      summary: Get live quote for a single US or Thai SET symbol
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Asset quote
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Asset" }
+
+  /public/market/candles/{symbol}:
+    get:
+      tags: [equities-market]
+      summary: Get historical OHLC candles for a US or Thai stock
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/CandleRange"
+      responses:
+        "200":
+          description: Historical OHLC candles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Candle" }
+
+  /public/market/trending:
+    get:
+      tags: [equities-market]
+      summary: Get trending movers across US & SET
+      responses:
+        "200":
+          description: Trending assets
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Asset" }
+
+  /public/market/news:
+    get:
+      tags: [equities-market]
+      summary: Get market news headlines
+      parameters:
+        - name: symbol
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 10 }
+      responses:
+        "200":
+          description: News items
+
+  /public/market/banners:
+    get:
+      tags: [equities-market]
+      summary: Get K+ Insight promo banners
+      responses:
+        "200":
+          description: Promo banners
+
+  /secure/stock-order/us:
+    post:
+      tags: [equities-market]
+      security: [{ BearerAuth: [] }]
+      summary: Place US fractional stock market/limit buy or sell order (min 1.50 USD)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [symbol, side, amount_usd]
+              properties:
+                symbol: { type: string }
+                side: { type: string, enum: [BUY, SELL] }
+                order_type: { type: string, enum: [MARKET, LIMIT], default: MARKET }
+                amount_usd: { type: number, minimum: 1.5 }
+                limit_price: { type: number, nullable: true }
+      responses:
+        "200":
+          description: Order filled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+
+  /secure/stock-order/th:
+    post:
+      tags: [equities-market]
+      security: [{ BearerAuth: [] }]
+      summary: Place Thai SET stock order (strict 100-share board lot multiple)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [symbol, side, qty]
+              properties:
+                symbol: { type: string }
+                side: { type: string, enum: [BUY, SELL] }
+                order_type: { type: string, enum: [MARKET, LIMIT], default: MARKET }
+                qty: { type: integer, minimum: 100, multipleOf: 100 }
+                limit_price: { type: number, nullable: true }
+      responses:
+        "200":
+          description: Order filled
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+
+  /secure/stock-order/orders:
+    get:
+      tags: [equities-market]
+      security: [{ BearerAuth: [] }]
+      summary: List equity orders
+      responses:
+        "200":
+          description: Orders list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Order" }
+
+  /secure/watchlist:
+    get:
+      tags: [equities-market]
+      security: [{ BearerAuth: [] }]
+      summary: Get watched symbols with live quotes
+      responses:
+        "200":
+          description: Watchlist assets
+
+  /secure/watchlist/{symbol}:
+    post:
+      tags: [equities-market]
+      security: [{ BearerAuth: [] }]
+      summary: Add symbol to watchlist
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Added
+    delete:
+      tags: [equities-market]
+      security: [{ BearerAuth: [] }]
+      summary: Remove symbol from watchlist
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Removed
+
+  # ==================== 5. funds-dca (8005) ====================
+  /public/funds:
+    get:
+      tags: [funds-dca]
+      summary: List KAsset mutual funds with NAV, risk level (1-8), and expense ratio
+      responses:
+        "200":
+          description: Mutual funds
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/MutualFund" }
+
+  /public/funds/{symbol}:
+    get:
+      tags: [funds-dca]
+      summary: Get KAsset fund detail and fact sheet
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Fund detail
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MutualFund" }
+
+  /public/funds/{symbol}/candles:
+    get:
+      tags: [funds-dca]
+      summary: Get historical NAV OHLC candles for a mutual fund
+      parameters:
+        - name: symbol
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/CandleRange"
+      responses:
+        "200":
+          description: Historical NAV candles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Candle" }
+
+  /secure/funds/buy:
+    post:
+      tags: [funds-dca]
+      security: [{ BearerAuth: [] }]
+      summary: Place lump-sum mutual fund purchase (min 100 THB)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [symbol, amount_thb]
+              properties:
+                symbol: { type: string }
+                amount_thb: { type: number, minimum: 100 }
+      responses:
+        "200":
+          description: Purchase order filled
+
+  /secure/funds/redeem:
+    post:
+      tags: [funds-dca]
+      security: [{ BearerAuth: [] }]
+      summary: Redeem mutual fund units back to K Save THB
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [symbol]
+              properties:
+                symbol: { type: string }
+                units: { type: number, nullable: true }
+                amount_thb: { type: number, nullable: true }
+      responses:
+        "200":
+          description: Redemption filled
+
+  /secure/funds/orders:
+    get:
+      tags: [funds-dca]
+      security: [{ BearerAuth: [] }]
+      summary: List mutual fund orders
+      responses:
+        "200":
+          description: Fund orders
+
+  /secure/dca/plans:
+    get:
+      tags: [funds-dca]
+      security: [{ BearerAuth: [] }]
+      summary: List recurring monthly DCA plans
+      responses:
+        "200":
+          description: DCA plans
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/DcaPlan" }
+    post:
+      tags: [funds-dca]
+      security: [{ BearerAuth: [] }]
+      summary: Create monthly DCA plan (min 100 THB)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [symbol, amount_thb, day_of_month]
+              properties:
+                symbol: { type: string }
+                amount_thb: { type: number, minimum: 100 }
+                day_of_month: { type: integer, minimum: 1, maximum: 28 }
+      responses:
+        "200":
+          description: Plan created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DcaPlan" }
+
+  /secure/dca/plans/{plan_id}:
+    patch:
+      tags: [funds-dca]
+      security: [{ BearerAuth: [] }]
+      summary: Pause, resume, or update a monthly DCA plan
+      parameters:
+        - name: plan_id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status: { type: string, enum: [ACTIVE, PAUSED] }
+                amount_thb: { type: number, minimum: 100 }
+                day_of_month: { type: integer, minimum: 1, maximum: 28 }
+      responses:
+        "200":
+          description: Updated plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DcaPlan" }
+    delete:
+      tags: [funds-dca]
+      security: [{ BearerAuth: [] }]
+      summary: Delete a monthly DCA plan
+      parameters:
+        - name: plan_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Plan deleted
+
+  # ==================== 6. gold (8006) ====================
+  /public/gold/price:
+    get:
+      tags: [gold]
+      summary: Get live Digital Gold 99.99% price in THB/gram
+      responses:
+        "200":
+          description: Gold spot price
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GoldPrice" }
+
+  /public/gold/candles:
+    get:
+      tags: [gold]
+      summary: Get historical Digital Gold 99.99% OHLC candles in THB/gram
+      parameters:
+        - $ref: "#/components/parameters/CandleRange"
+      responses:
+        "200":
+          description: Historical gold candles
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Candle" }
+
+  /secure/gold/holding:
+    get:
+      tags: [gold]
+      security: [{ BearerAuth: [] }]
+      summary: Get customer gold holding in grams and THB value
+      responses:
+        "200":
+          description: Gold holding
+
+  /secure/gold/trade:
+    post:
+      tags: [gold]
+      security: [{ BearerAuth: [] }]
+      summary: Buy or sell Digital Gold 99.99% by THB amount or grams (min 100 THB)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [side]
+              properties:
+                side: { type: string, enum: [BUY, SELL] }
+                amount_thb: { type: number, nullable: true }
+                grams: { type: number, nullable: true }
+      responses:
+        "200":
+          description: Gold trade executed
+
+  /secure/gold/trades:
+    get:
+      tags: [gold]
+      security: [{ BearerAuth: [] }]
+      summary: List gold trade history
+      responses:
+        "200":
+          description: Gold trades
+
+  /secure/gold/redeem:
+    post:
+      tags: [gold]
+      security: [{ BearerAuth: [] }]
+      summary: Request physical gold bar redemption at partner branch (MTS/YLG)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grams, partner, branch]
+              properties:
+                grams: { type: number, exclusiveMinimum: 0 }
+                partner: { type: string, enum: [MTS, YLG] }
+                branch: { type: string }
+      responses:
+        "200":
+          description: Redemption request created
+
+  /secure/gold/redemptions:
+    get:
+      tags: [gold]
+      security: [{ BearerAuth: [] }]
+      summary: List physical gold redemption requests
+      responses:
+        "200":
+          description: Redemption requests
+
+  # ==================== 7. cards (8007) ====================
+  /secure/card:
+    get:
+      tags: [cards]
+      security: [{ BearerAuth: [] }]
+      summary: Get K Global Debit Card status, daily limit, and spend controls
+      responses:
+        "200":
+          description: Card state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardState" }
+
+  /secure/card/freeze:
+    post:
+      tags: [cards]
+      security: [{ BearerAuth: [] }]
+      summary: Freeze or unfreeze K Global Debit Card
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [frozen]
+              properties:
+                frozen: { type: boolean }
+      responses:
+        "200":
+          description: Updated card state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardState" }
+
+  /secure/card/limit:
+    patch:
+      tags: [cards]
+      security: [{ BearerAuth: [] }]
+      summary: Update daily spending limit in THB
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [daily_limit_thb]
+              properties:
+                daily_limit_thb: { type: number, minimum: 0 }
+      responses:
+        "200":
+          description: Updated card state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardState" }
+
+  /secure/card/controls:
+    patch:
+      tags: [cards]
+      security: [{ BearerAuth: [] }]
+      summary: Toggle online, overseas, contactless, or FCD USD auto-spend controls
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                online_enabled: { type: boolean }
+                overseas_enabled: { type: boolean }
+                contactless_enabled: { type: boolean }
+                fcd_usd_auto_spend: { type: boolean }
+      responses:
+        "200":
+          description: Updated card state
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CardState" }
+
+  /secure/card/transactions:
+    get:
+      tags: [cards]
+      security: [{ BearerAuth: [] }]
+      summary: List debit card spend transaction history
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 20 }
+        - name: offset
+          in: query
+          schema: { type: integer, default: 0 }
+      responses:
+        "200":
+          description: Card transactions
+
+  # ==================== 8. portfolio-social (8008) ====================
+  /secure/portfolio/summary:
+    get:
+      tags: [portfolio-social]
+      security: [{ BearerAuth: [] }]
+      summary: Get consolidated net worth & asset allocation across Cash THB, FCD USD, Gold, US, TH, Funds
+      responses:
+        "200":
+          description: Portfolio summary
+
+  /secure/portfolio/holdings:
+    get:
+      tags: [portfolio-social]
+      security: [{ BearerAuth: [] }]
+      summary: Get all holdings with live valuation and P&L
+      responses:
+        "200":
+          description: Holdings list
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/HoldingDetail" }
+
+  /secure/portfolio/orders:
+    get:
+      tags: [portfolio-social]
+      security: [{ BearerAuth: [] }]
+      summary: Get unified order history across all asset classes
+      parameters:
+        - name: market
+          in: query
+          schema: { type: string, enum: [US, TH, FUND, GOLD] }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50 }
+      responses:
+        "200":
+          description: Unified orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Order" }
+
+  /secure/social/gurus:
+    get:
+      tags: [portfolio-social]
+      security: [{ BearerAuth: [] }]
+      summary: List Guru Portfolios with YTD, top picks, and follower counts
+      responses:
+        "200":
+          description: Guru portfolios
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/GuruPortfolio" }
+
+  /secure/social/gurus/{guru_id}/follow:
+    post:
+      tags: [portfolio-social]
+      security: [{ BearerAuth: [] }]
+      summary: Toggle follow/unfollow on a Guru Portfolio
+      parameters:
+        - name: guru_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Updated guru portfolio
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GuruPortfolio" }
+
+  /secure/missions:
+    get:
+      tags: [portfolio-social]
+      security: [{ BearerAuth: [] }]
+      summary: Get K Points balance and missions list
+      responses:
+        "200":
+          description: Missions & K Points
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [points, missions]
+                properties:
+                  points: { type: integer }
+                  missions: { type: array, items: { $ref: "#/components/schemas/Mission" } }
+
+  /secure/missions/{mission_id}/complete:
+    post:
+      tags: [portfolio-social]
+      security: [{ BearerAuth: [] }]
+      summary: Mark a mission completed
+      parameters:
+        - name: mission_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Updated mission
+
+  /secure/missions/{mission_id}/claim:
+    post:
+      tags: [portfolio-social]
+      security: [{ BearerAuth: [] }]
+      summary: Claim K Points reward for a completed mission
+      parameters:
+        - name: mission_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Claimed reward and updated K Points
+
+  /secure/audit/logs:
+    get:
+      tags: [portfolio-social]
+      security: [{ BearerAuth: [] }]
+      summary: Get recent API call audit log across services
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, maximum: 200 }
+      responses:
+        "200":
+          description: Recent API calls
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/AuditLogEntry" }
