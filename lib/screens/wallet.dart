@@ -4,7 +4,7 @@ import '../main.dart';
 
 class WalletScreen extends StatelessWidget {
   const WalletScreen({super.key});
-  void _push(BuildContext c, Widget w) => Navigator.of(c).push(MaterialPageRoute(builder: (_) => w));
+  void _push(BuildContext c, Widget w) => kPush(c, w);
 
   @override
   Widget build(BuildContext context) {
@@ -164,17 +164,34 @@ class CardPage extends StatelessWidget {
         builder: (context, _) => ListView(padding: const EdgeInsets.all(16), children: [
           AspectRatio(
             aspectRatio: 1.6,
-            child: Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: api.cardFrozen ? [const Color(0xFF546266), const Color(0xFF333F42)] : [kTealDark, kTeal]),
+            child: AnimatedScale(
+              scale: api.cardFrozen ? 0.97 : 1.0,
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 350),
+                curve: Curves.easeOutCubic,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: [BoxShadow(color: (api.cardFrozen ? Colors.black : kTealDark).withValues(alpha: 0.24), blurRadius: 18, offset: const Offset(0, 8))],
+                  gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: api.cardFrozen ? [const Color(0xFF546266), const Color(0xFF333F42)] : [kTealDark, kTeal]),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                  const Row(children: [KBankEmblem(size: 28), SizedBox(width: 8), Text('K Global Debit', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)), Spacer(), KPlusWordmark(dark: true, size: 16)]),
+                  const Text('5412 75•• •••• 4821', style: TextStyle(color: Colors.white, fontSize: 20, letterSpacing: 2)),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: Row(
+                      key: ValueKey(api.cardFrozen),
+                      children: [
+                        if (api.cardFrozen) const Padding(padding: EdgeInsets.only(right: 6), child: Icon(Icons.ac_unit, color: Colors.lightBlueAccent, size: 16)),
+                        Text(api.cardFrozen ? 'FROZEN' : 'Mastercard · multi-currency', key: const Key('cardState'), style: TextStyle(color: api.cardFrozen ? Colors.lightBlueAccent : Colors.white70, fontWeight: api.cardFrozen ? FontWeight.w700 : FontWeight.w400)),
+                      ],
+                    ),
+                  ),
+                ]),
               ),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                const Row(children: [KBankEmblem(size: 28), SizedBox(width: 8), Text('K Global Debit', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700)), Spacer(), KPlusWordmark(dark: true, size: 16)]),
-                const Text('5412 75•• •••• 4821', style: TextStyle(color: Colors.white, fontSize: 20, letterSpacing: 2)),
-                Text(api.cardFrozen ? 'FROZEN' : 'Mastercard · multi-currency', key: const Key('cardState'), style: const TextStyle(color: Colors.white70)),
-              ]),
             ),
           ),
           const SizedBox(height: 16),

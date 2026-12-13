@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 // Official KBank / K PLUS / K-My Funds palette
 const kTealDark = Color(0xFF064440);
@@ -80,22 +81,43 @@ class LangToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: kLang,
-      builder: (_, _) => InkWell(
-        key: const Key('langToggle'),
-        onTap: kLang.toggle,
+      builder: (_, _) => Material(
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(16),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-          decoration: BoxDecoration(
-            color: dark ? Colors.white.withValues(alpha: 0.16) : const Color(0xFFE1F2ED),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: dark ? Colors.white24 : const Color(0xFFB5DCD2)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: const Key('langToggle'),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            kLang.toggle();
+          },
+          splashColor: kGold.withValues(alpha: 0.25),
+          borderRadius: BorderRadius.circular(16),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(
+              color: dark
+                  ? (kLang.thai ? kGold.withValues(alpha: 0.22) : Colors.white.withValues(alpha: 0.16))
+                  : const Color(0xFFE1F2ED),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: dark ? (kLang.thai ? kGold.withValues(alpha: 0.6) : Colors.white24) : const Color(0xFFB5DCD2)),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 180),
+                style: TextStyle(fontSize: 11, fontWeight: kLang.thai ? FontWeight.w800 : FontWeight.w500, color: dark ? (kLang.thai ? kGold : Colors.white70) : (kLang.thai ? kTealDark : Colors.black45)),
+                child: const Text('TH'),
+              ),
+              Text(' | ', style: TextStyle(fontSize: 11, color: dark ? Colors.white38 : Colors.black26)),
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 180),
+                style: TextStyle(fontSize: 11, fontWeight: !kLang.thai ? FontWeight.w800 : FontWeight.w500, color: dark ? (!kLang.thai ? Colors.white : Colors.white70) : (!kLang.thai ? kTealDark : Colors.black45)),
+                child: const Text('EN'),
+              ),
+            ]),
           ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text('TH', style: TextStyle(fontSize: 11, fontWeight: kLang.thai ? FontWeight.w800 : FontWeight.w500, color: dark ? (kLang.thai ? kGold : Colors.white70) : (kLang.thai ? kTealDark : Colors.black45))),
-            Text(' | ', style: TextStyle(fontSize: 11, color: dark ? Colors.white38 : Colors.black26)),
-            Text('EN', style: TextStyle(fontSize: 11, fontWeight: !kLang.thai ? FontWeight.w800 : FontWeight.w500, color: dark ? (!kLang.thai ? Colors.white : Colors.white70) : (!kLang.thai ? kTealDark : Colors.black45))),
-          ]),
         ),
       ),
     );

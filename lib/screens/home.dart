@@ -9,7 +9,75 @@ class HomeScreen extends StatelessWidget {
   final void Function(int) onNavigate;
   const HomeScreen({super.key, required this.onNavigate});
 
-  void _push(BuildContext c, Widget w) => Navigator.of(c).push(MaterialPageRoute(builder: (_) => w));
+  void _push(BuildContext c, Widget w) => kPush(c, w);
+
+  void _showNotifications(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (c) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('แจ้งเตือน · Notifications', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: kTealDark)),
+          const SizedBox(height: 12),
+          const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: CircleAvatar(backgroundColor: Color(0xFFDDF5EC), child: Icon(Icons.trending_up, color: kGreen)),
+            title: Text('US Market is open', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text('Fractional US stocks trading from \$1.50 · Zero commission promo'),
+          ),
+          const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: CircleAvatar(backgroundColor: Color(0xFFFFF3DB), child: Icon(Icons.diamond_outlined, color: kGold)),
+            title: Text('Gold 99.99% price alert', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text('24/7 digital gold trading active in THB'),
+          ),
+          const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: CircleAvatar(backgroundColor: Color(0xFFDDF5EC), child: Icon(Icons.emoji_events_outlined, color: kTeal)),
+            title: Text('K Point mission ready', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text('Complete a trade or DCA plan to claim bonus K Points'),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  void _showInsight(BuildContext context, Map<String, String> b) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (c) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(color: kTealDark, borderRadius: BorderRadius.circular(6)),
+            child: const Text('K+ INSIGHT', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(height: 10),
+          Text(b['title']!, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: kTealDark)),
+          const SizedBox(height: 8),
+          Text(b['body']!, style: const TextStyle(fontSize: 14, color: Color(0xFF3E5A55), height: 1.45)),
+          const SizedBox(height: 18),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: () {
+                Navigator.of(c).pop();
+                onNavigate(1);
+              },
+              child: const Text('Explore investments'),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,8 +101,13 @@ class HomeScreen extends StatelessWidget {
                   const KPlusWordmark(dark: true, size: 22),
                   const Spacer(),
                   const LangToggle(dark: true),
-                  const SizedBox(width: 8),
-                  const Icon(Icons.notifications_none, color: Colors.white, size: 22),
+                  const SizedBox(width: 6),
+                  KPressable(
+                    borderRadius: BorderRadius.circular(20),
+                    padding: const EdgeInsets.all(6),
+                    onTap: () => _showNotifications(context),
+                    child: const Icon(Icons.notifications_none, color: Colors.white, size: 22),
+                  ),
                 ]),
                 const SizedBox(height: 14),
                 Text(
@@ -44,12 +117,23 @@ class HomeScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 const Text('สินทรัพย์รวม · Total Assets', style: TextStyle(color: Color(0xFFB7DDD7), fontSize: 12)),
-                Text(thb(api.totalThb), key: const Key('totalAssets'), style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
+                AnimatedNumber(
+                  value: api.totalThb,
+                  format: thb,
+                  textKey: const Key('totalAssets'),
+                  style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800),
+                ),
                 const SizedBox(height: 8),
                 Row(children: [
-                  Container(
+                  KPressable(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => _push(context, const MissionsPage()),
+                    decoration: BoxDecoration(
+                      color: kGold.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: kGold.withValues(alpha: 0.5)),
+                    ),
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(color: kGold.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(20), border: Border.all(color: kGold.withValues(alpha: 0.5))),
                     child: Text('K Point ${api.points}', style: const TextStyle(color: kGold, fontWeight: FontWeight.w700, fontSize: 12)),
                   ),
                   const SizedBox(width: 8),
@@ -80,52 +164,70 @@ class HomeScreen extends StatelessWidget {
               ),
             ),
             SizedBox(
-              height: 112,
+              height: 114,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 children: [
                   for (final b in api.banners)
-                    Container(
-                      width: 268,
-                      margin: const EdgeInsets.only(right: 10),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(colors: [Color(0xFFC5F5E4), Color(0xFF8CE6C8)]),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Row(children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(color: kTealDark, borderRadius: BorderRadius.circular(6)),
-                            child: const Text('K+ INSIGHT', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: SizedBox(
+                        width: 268,
+                        child: KPressable(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () => _showInsight(context, b),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(colors: [Color(0xFFC5F5E4), Color(0xFF8CE6C8)]),
+                            borderRadius: BorderRadius.circular(16),
                           ),
-                        ]),
-                        const SizedBox(height: 6),
-                        Text(b['title']!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kTealDark, fontWeight: FontWeight.w800, fontSize: 15)),
-                        const SizedBox(height: 2),
-                        Flexible(child: Text(b['body']!, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF1F544E), fontSize: 12))),
-                      ]),
+                          padding: const EdgeInsets.all(14),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Row(children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(color: kTealDark, borderRadius: BorderRadius.circular(6)),
+                                child: const Text('K+ INSIGHT', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
+                              ),
+                              const Spacer(),
+                              const Icon(Icons.arrow_forward_ios, size: 12, color: kTealDark),
+                            ]),
+                            const SizedBox(height: 6),
+                            Text(b['title']!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kTealDark, fontWeight: FontWeight.w800, fontSize: 15)),
+                            const SizedBox(height: 2),
+                            Flexible(child: Text(b['body']!, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF1F544E), fontSize: 12))),
+                          ]),
+                        ),
+                      ),
                     ),
                 ],
               ),
             ),
             const SectionTitle('หุ้นยอดนิยม · Trending now'),
             for (final a in trending)
-              ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: const Color(0xFFDDF5EC),
-                  child: Text(a.symbol.substring(0, 1), style: const TextStyle(color: kTealDark, fontWeight: FontWeight.w800)),
-                ),
-                tileColor: Colors.white,
-                title: Text(a.symbol, style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text(a.name),
-                trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text(a.market == 'US' ? usd(a.price) : thb(a.price), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  ChangeText(a.changePct),
-                ]),
+              KPressable(
+                margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
                 onTap: () => _push(context, AssetDetailPage(symbol: a.symbol)),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(children: [
+                  CircleAvatar(
+                    backgroundColor: const Color(0xFFDDF5EC),
+                    child: Text(a.symbol.substring(0, 1), style: const TextStyle(color: kTealDark, fontWeight: FontWeight.w800)),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(a.symbol, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                      Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF6B7C78), fontSize: 12)),
+                    ]),
+                  ),
+                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Text(a.market == 'US' ? usd(a.price) : thb(a.price), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                    ChangeText(a.changePct),
+                  ]),
+                ]),
               ),
             const SizedBox(height: 16),
           ],
@@ -136,24 +238,23 @@ class HomeScreen extends StatelessWidget {
 
   Widget _action(BuildContext c, String key, IconData icon, String th, String en, Color tint, VoidCallback onTap) => SizedBox(
         width: 104,
-        child: InkWell(
+        child: KPressable(
           key: Key(key),
           onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Column(children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(color: tint.withValues(alpha: 0.14), shape: BoxShape.circle),
-                child: Icon(icon, color: tint, size: 22),
-              ),
-              const SizedBox(height: 5),
-              Text(th, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kTealDark)),
-              Text(en, style: const TextStyle(fontSize: 10, color: Color(0xFF6B7C78))),
-            ]),
-          ),
+          pressedScale: 0.92,
+          borderRadius: BorderRadius.circular(14),
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(color: tint.withValues(alpha: 0.14), shape: BoxShape.circle),
+              child: Icon(icon, color: tint, size: 22),
+            ),
+            const SizedBox(height: 5),
+            Text(th, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kTealDark)),
+            Text(en, style: const TextStyle(fontSize: 10, color: Color(0xFF6B7C78))),
+          ]),
         ),
       );
 }

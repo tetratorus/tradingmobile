@@ -43,16 +43,30 @@ class InvestScreen extends StatelessWidget {
           child: Text('Fractional shares from 1.50 USD · powered by a broker API (Alpaca-style)', style: TextStyle(color: Colors.black54)),
         ),
       for (final a in items)
-        ListTile(
+        KPressable(
           key: Key('asset_${a.symbol}'),
-          tileColor: Colors.white,
-          title: Text(a.symbol, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(a.name),
-          trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text(market == 'US' ? usd(a.price) : (market == 'FUND' ? 'NAV ${a.price.toStringAsFixed(4)}' : thb(a.price))),
-            ChangeText(a.changePct),
+          margin: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => kPush(context, AssetDetailPage(symbol: a.symbol)),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(children: [
+            CircleAvatar(
+              backgroundColor: const Color(0xFFDDF5EC),
+              child: Text(a.symbol.substring(0, 1), style: const TextStyle(color: kTealDark, fontWeight: FontWeight.w800)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(a.symbol, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF6B7C78), fontSize: 12)),
+              ]),
+            ),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(market == 'US' ? usd(a.price) : (market == 'FUND' ? 'NAV ${a.price.toStringAsFixed(4)}' : thb(a.price)), style: const TextStyle(fontWeight: FontWeight.w700)),
+              ChangeText(a.changePct),
+            ]),
           ]),
-          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AssetDetailPage(symbol: a.symbol))),
         ),
     ]);
   }

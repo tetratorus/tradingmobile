@@ -34,7 +34,12 @@ class PortfolioScreen extends StatelessWidget {
               ]),
               const SizedBox(height: 10),
               const Text('มูลค่าสินทรัพย์รวม · Net worth', style: TextStyle(color: Color(0xFF5B7470), fontSize: 12)),
-              Text(thb(total), key: const Key('netWorth'), style: const TextStyle(color: kTealDark, fontSize: 28, fontWeight: FontWeight.w800)),
+              AnimatedNumber(
+                value: total,
+                format: thb,
+                textKey: const Key('netWorth'),
+                style: const TextStyle(color: kTealDark, fontSize: 28, fontWeight: FontWeight.w800),
+              ),
                 const SizedBox(height: 10),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(6),
@@ -59,13 +64,22 @@ class PortfolioScreen extends StatelessWidget {
               final a = api.assets[k]!;
               final v = api.valueThb(k), c = api.costThb(k);
               final pl = c == 0 ? 0.0 : (v - c) / c * 100;
-              return ListTile(
+              return KPressable(
                 key: Key('holding_$k'),
-                tileColor: Colors.white,
-                title: Text(k, style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text('${api.holdings[k]!.qty.toStringAsFixed(a.market == 'TH' ? 0 : 4)} · ${a.market}'),
-                trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [Text(thb(v)), ChangeText(pl)]),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => AssetDetailPage(symbol: k))),
+                margin: const EdgeInsets.only(bottom: 8),
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => kPush(context, AssetDetailPage(symbol: k)),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(k, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                      Text('${api.holdings[k]!.qty.toStringAsFixed(a.market == 'TH' ? 0 : 4)} · ${a.market}', style: const TextStyle(color: Color(0xFF6B7C78), fontSize: 12)),
+                    ]),
+                  ),
+                  Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Text(thb(v), style: const TextStyle(fontWeight: FontWeight.w700)), ChangeText(pl)]),
+                ]),
               );
             }),
           const SectionTitle('รายการคำสั่ง · Orders'),
@@ -79,9 +93,9 @@ class PortfolioScreen extends StatelessWidget {
             ),
           const SizedBox(height: 12),
           Row(children: [
-            Expanded(child: OutlinedButton.icon(key: const Key('openSocial'), onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SocialPage())), icon: const Icon(Icons.groups), label: const Text('Guru portfolios'))),
+            Expanded(child: OutlinedButton.icon(key: const Key('openSocial'), onPressed: () => kPush(context, const SocialPage()), icon: const Icon(Icons.groups), label: const Text('Guru portfolios'))),
             const SizedBox(width: 8),
-            Expanded(child: OutlinedButton.icon(key: const Key('openMissions'), onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MissionsPage())), icon: const Icon(Icons.emoji_events), label: const Text('Missions'))),
+            Expanded(child: OutlinedButton.icon(key: const Key('openMissions'), onPressed: () => kPush(context, const MissionsPage()), icon: const Icon(Icons.emoji_events), label: const Text('Missions'))),
           ]),
         ]);
       },

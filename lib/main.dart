@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'api/mock_api.dart';
 import 'kbank.dart';
 import 'screens/login.dart';
@@ -9,6 +10,7 @@ import 'screens/portfolio.dart';
 import 'screens/me.dart';
 
 export 'kbank.dart';
+export 'widgets/motion.dart';
 
 late MockApi api;
 
@@ -51,7 +53,22 @@ class KApp extends StatelessWidget {
           iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: s.contains(WidgetState.selected) ? kGreen : const Color(0xFF6B7C78))),
         ),
         filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(backgroundColor: kGreen, minimumSize: const Size(0, 50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+          style: FilledButton.styleFrom(
+            backgroundColor: kGreen,
+            minimumSize: const Size(0, 50),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            splashFactory: InkSparkle.splashFactory,
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 46),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            splashFactory: InkSparkle.splashFactory,
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(splashFactory: InkSparkle.splashFactory),
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
@@ -68,7 +85,16 @@ class KApp extends StatelessWidget {
       ),
       home: ListenableBuilder(
         listenable: api,
-        builder: (_, _) => api.signedIn ? const MainShell() : const LoginScreen(),
+        builder: (_, _) => AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, anim) => FadeTransition(
+            opacity: anim,
+            child: ScaleTransition(scale: Tween<double>(begin: 0.98, end: 1.0).animate(anim), child: child),
+          ),
+          child: api.signedIn ? const MainShell(key: ValueKey('shell')) : const LoginScreen(key: ValueKey('login')),
+        ),
       ),
     );
   }
@@ -82,15 +108,39 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int index = 0;
-  void go(int i) => setState(() => index = i);
+  void go(int i) {
+    if (i == index) return;
+    HapticFeedback.selectionClick();
+    setState(() => index = i);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final pages = [HomeScreen(onNavigate: go), const InvestScreen(), const WalletScreen(), const PortfolioScreen(), const MeScreen()];
+    final pages = [
+      HomeScreen(key: const ValueKey('page_0'), onNavigate: go),
+      const InvestScreen(key: ValueKey('page_1')),
+      const WalletScreen(key: ValueKey('page_2')),
+      const PortfolioScreen(key: ValueKey('page_3')),
+      const MeScreen(key: ValueKey('page_4')),
+    ];
     return ListenableBuilder(
       listenable: kLang,
       builder: (_, _) => Scaffold(
-        body: SafeArea(child: pages[index]),
+        body: SafeArea(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, anim) => FadeTransition(
+              opacity: anim,
+              child: SlideTransition(
+                position: Tween<Offset>(begin: const Offset(0, 0.02), end: Offset.zero).animate(anim),
+                child: child,
+              ),
+            ),
+            child: pages[index],
+          ),
+        ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: index,
           onDestinationSelected: go,

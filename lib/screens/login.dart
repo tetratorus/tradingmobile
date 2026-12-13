@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../api/mock_api.dart';
 import '../main.dart';
 
@@ -27,6 +28,7 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await fn();
     } on ApiException catch (e) {
+      HapticFeedback.heavyImpact();
       setState(() => error = e.message);
     } finally {
       if (mounted) setState(() => busy = false);
@@ -45,6 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _pinDigit(String d) async {
     if (busy) return;
+    HapticFeedback.lightImpact();
     if (d == '<') {
       if (pin.isNotEmpty) setState(() => pin = pin.substring(0, pin.length - 1));
       return;
@@ -90,7 +93,21 @@ class _LoginScreenState extends State<LoginScreen> {
                 width: double.infinity,
                 decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
                 padding: const EdgeInsets.all(24),
-                child: SingleChildScrollView(child: _body()),
+                child: SingleChildScrollView(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 260),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    transitionBuilder: (child, anim) => FadeTransition(
+                      opacity: anim,
+                      child: SlideTransition(
+                        position: Tween<Offset>(begin: const Offset(0.05, 0), end: Offset.zero).animate(anim),
+                        child: child,
+                      ),
+                    ),
+                    child: KeyedSubtree(key: ValueKey('step_$step'), child: _body()),
+                  ),
+                ),
               ),
             ),
           ],
@@ -98,6 +115,10 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
+
+  Widget _busyLabel(String text) => busy
+      ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white))
+      : Text(text);
 
   Widget _body() {
     final children = <Widget>[];
@@ -112,7 +133,7 @@ class _LoginScreenState extends State<LoginScreen> {
           decoration: const InputDecoration(labelText: 'Mobile number', border: OutlineInputBorder(), prefixIcon: Icon(Icons.phone)),
         ),
         const SizedBox(height: 16),
-        FilledButton(key: const Key('requestOtp'), onPressed: busy ? null : _requestOtp, child: const Text('Request OTP')),
+        FilledButton(key: const Key('requestOtp'), onPressed: busy ? null : _requestOtp, child: _busyLabel('Request OTP')),
       ]);
     } else if (step == 1) {
       children.addAll([
@@ -126,7 +147,7 @@ class _LoginScreenState extends State<LoginScreen> {
           maxLength: 6,
           decoration: const InputDecoration(labelText: 'OTP', border: OutlineInputBorder(), helperText: 'Demo OTP: ${MockApi.demoOtp}'),
         ),
-        FilledButton(key: const Key('verifyOtp'), onPressed: busy ? null : _verifyOtp, child: const Text('Verify')),
+        FilledButton(key: const Key('verifyOtp'), onPressed: busy ? null : _verifyOtp, child: _busyLabel('Verify')),
       ]);
     } else {
       children.addAll([
@@ -137,11 +158,17 @@ class _LoginScreenState extends State<LoginScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: List.generate(
             6,
-            (i) => Container(
-              margin: const EdgeInsets.all(6),
-              width: 14,
-              height: 14,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: i < pin.length ? kGreen : Colors.grey.shade300),
+            (i) => AnimatedScale(
+              scale: i < pin.length ? 1.2 : 1.0,
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutBack,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                margin: const EdgeInsets.all(6),
+                width: 14,
+                height: 14,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: i < pin.length ? kGreen : Colors.grey.shade300),
+              ),
             ),
           ),
         ),
@@ -161,7 +188,7 @@ class _LoginScreenState extends State<LoginScreen> {
       OutlinedButton.icon(
         key: const Key('demoLogin'),
         onPressed: busy ? null : _demo,
-        icon: const Icon(Icons.flash_on),
+        icon: busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.flash_on),
         label: const Text('Use demo account'),
       ),
     ]);
@@ -179,10 +206,17 @@ class _LoginScreenState extends State<LoginScreen> {
         for (final k in keys)
           k.isEmpty
               ? const SizedBox()
-              : TextButton(
-                  key: Key('pin_$k'),
-                  onPressed: () => _pinDigit(k),
-                  child: k == '<' ? const Icon(Icons.backspace_outlined) : Text(k, style: const TextStyle(fontSize: 24)),
+              : Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: KPressable(
+                    key: Key('pin_$k'),
+                    pressedScale: 0.9,
+                    borderRadius: BorderRadius.circular(28),
+                    onTap: () => _pinDigit(k),
+                    child: Center(
+                      child: k == '<' ? const Icon(Icons.backspace_outlined) : Text(k, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w600)),
+                    ),
+                  ),
                 ),
       ],
     );

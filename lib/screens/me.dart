@@ -19,11 +19,11 @@ class MeScreen extends StatelessWidget {
         Card(
           child: Column(children: [
             ListTile(key: const Key('openKyc'), leading: const Icon(Icons.verified_user), title: const Text('Identity & KYC'), trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const KycPage()))),
+                onTap: () => kPush(context, const KycPage())),
             const ListTile(leading: Icon(Icons.fingerprint), title: Text('Biometric sign-in'), trailing: Text('On')),
             const ListTile(leading: Icon(Icons.health_and_safety), title: Text('Insurance (travel / health)'), trailing: Text('1 active')),
             ListTile(key: const Key('openApiLog'), leading: const Icon(Icons.terminal), title: const Text('Developer: API call log'), trailing: Text('${api.callLog.length}'),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ApiLogPage()))),
+                onTap: () => kPush(context, const ApiLogPage())),
           ]),
         ),
         const SizedBox(height: 16),
