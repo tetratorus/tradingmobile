@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
+import 'backend_client.dart';
+
+export 'backend_client.dart' show BackendClient, CandlePoint;
 
 /// In-app mock backend organised as per-domain services behind
 /// /public, /protect and /secure route groups.
@@ -79,13 +82,133 @@ class MockApi extends ChangeNotifier {
 
   final Duration latency;
   final bool streaming;
+  final BackendClient backendClient;
+  final bool _ownsClient;
   final _rng = Random(7);
   Timer? _ticker;
 
-  MockApi({this.latency = const Duration(milliseconds: 250), this.streaming = true}) {
+  MockApi({
+    this.latency = const Duration(milliseconds: 250),
+    this.streaming = true,
+    BackendClient? client,
+    bool? enableBackend,
+  })  : backendClient = client ?? BackendClient(),
+        _ownsClient = client == null {
+    final shouldProbe = enableBackend ?? (client != null || streaming);
+    if (shouldProbe) {
+      unawaited(_initBackend());
+    }
     if (streaming) {
       _ticker = Timer.periodic(const Duration(seconds: 2), (_) => _tick());
     }
+  }
+
+  bool get isBackendConnected => backendClient.isConnected;
+
+  Future<void> _initBackend() async {
+    final ok = await backendClient.probeHealth();
+    if (ok) {
+      await syncFromBackend();
+    }
+  }
+
+  /// Fetches live market prices, balances, and holdings from the API Gateway.
+  /// Silently keeps in-app mock state if any endpoint is unreachable.
+  Future<void> syncFromBackend() async {
+    if (!backendClient.isConnected) return;
+    try {
+      final results = await Future.wait<dynamic>([
+        backendClient.getJson('/public/market/assets').catchError((_) => null),
+        backendClient.getJson('/public/funds').catchError((_) => null),
+        backendClient.getJson('/public/gold/price').catchError((_) => null),
+        backendClient.getJson('/public/fx/rates').catchError((_) => null),
+        backendClient.getJson('/secure/save/account').catchError((_) => null),
+        backendClient.getJson('/secure/fcd/wallets').catchError((_) => null),
+        backendClient.getJson('/secure/gold/holding').catchError((_) => null),
+        backendClient.getJson('/secure/card').catchError((_) => null),
+      ]);
+
+      final marketAssets = results[0];
+      if (marketAssets is List) {
+        for (final item in marketAssets.whereType<Map<String, dynamic>>()) {
+          final sym = item['symbol']?.toString();
+          final p = (item['price'] as num?)?.toDouble();
+          if (sym != null && p != null && p > 0 && assets.containsKey(sym)) {
+            assets[sym]!.price = p;
+          }
+        }
+      }
+
+      final funds = results[1];
+      if (funds is List) {
+        for (final item in funds.whereType<Map<String, dynamic>>()) {
+          final sym = item['symbol']?.toString();
+          final nav = ((item['nav'] ?? item['price']) as num?)?.toDouble();
+          if (sym != null && nav != null && nav > 0 && assets.containsKey(sym)) {
+            assets[sym]!.price = nav;
+          }
+        }
+      }
+
+      final gold = results[2];
+      if (gold is Map<String, dynamic>) {
+        final gp = ((gold['price_thb_per_gram'] ?? gold['price']) as num?)?.toDouble();
+        if (gp != null && gp > 0) assets['GOLD']!.price = gp;
+      }
+
+      final fx = results[3];
+      if (fx is Map<String, dynamic> && fx['rates'] is List) {
+        for (final item in (fx['rates'] as List).whereType<Map<String, dynamic>>()) {
+          if (item['currency'] == 'USD') {
+            final buy = ((item['buy_rate'] ?? item['buy']) as num?)?.toDouble();
+            final sell = ((item['sell_rate'] ?? item['sell']) as num?)?.toDouble();
+            if (buy != null && buy > 0) fxBuy = buy;
+            if (sell != null && sell > 0) fxSell = sell;
+          }
+        }
+      }
+
+      final save = results[4];
+      if (save is Map<String, dynamic>) {
+        final bal = (save['balance_thb'] as num?)?.toDouble();
+        if (bal != null) saveThb = bal;
+      }
+
+      final fcd = results[5];
+      if (fcd is Map<String, dynamic> && fcd['wallets'] is List) {
+        for (final w in (fcd['wallets'] as List).whereType<Map<String, dynamic>>()) {
+          if (w['currency'] == 'USD') {
+            final bal = (w['balance'] as num?)?.toDouble();
+            if (bal != null) fcdUsd = bal;
+          }
+        }
+      }
+
+      final goldHold = results[6];
+      if (goldHold is Map<String, dynamic>) {
+        final grams = (goldHold['grams'] as num?)?.toDouble();
+        if (grams != null) goldGram = grams;
+      }
+
+      final card = results[7];
+      if (card is Map<String, dynamic>) {
+        if (card['frozen'] is bool) cardFrozen = card['frozen'] as bool;
+        final lim = (card['daily_limit_thb'] as num?)?.toDouble();
+        if (lim != null) cardDailyLimit = lim;
+      }
+
+      notifyListeners();
+    } catch (_) {
+      // Keep local mock state seamlessly on any failure.
+    }
+  }
+
+  /// Loads historical OHLC candles from the live gateway when connected.
+  /// Returns null when offline so charts fall back to their local series.
+  Future<List<CandlePoint>?> fetchCandles(String symbol, String range) async {
+    if (!backendClient.isConnected) return null;
+    final market = assets[symbol]?.market ?? (symbol == 'GOLD' ? 'GOLD' : 'US');
+    return backendClient.fetchCandles(symbol, market: market, range: range);
   }
 
   // ---- session ----
@@ -196,11 +319,35 @@ class MockApi extends ChangeNotifier {
   @override
   void dispose() {
     _ticker?.cancel();
+    if (_ownsClient) {
+      backendClient.close();
+    }
     super.dispose();
   }
 
-  Future<T> _call<T>(String method, String path, T Function() handler) async {
-    if (latency > Duration.zero) await Future.delayed(latency);
+  Future<T> _call<T>(
+    String method,
+    String path,
+    T Function() handler, {
+    Future<void> Function()? remote,
+  }) async {
+    if (remote != null && backendClient.isConnected) {
+      try {
+        await remote();
+      } on BackendHttpException catch (e) {
+        if (e.statusCode >= 400 && e.statusCode < 500) {
+          callLog.insert(0, ApiCall(method, path, e.statusCode));
+          notifyListeners();
+          throw ApiException(e.detail);
+        }
+        // 5xx -> fall through to local mock state seamlessly.
+      } catch (_) {
+        // Network error -> fall through to local mock state seamlessly.
+      }
+    }
+    if (latency > Duration.zero && !backendClient.isConnected) {
+      await Future.delayed(latency);
+    }
     try {
       final r = handler();
       callLog.insert(0, ApiCall(method, path, 200));
@@ -218,29 +365,61 @@ class MockApi extends ChangeNotifier {
   }
 
   // ---- /public/signin ----
-  Future<String> requestOtp(String phone) => _call('POST', '/public/signin/request-otp', () {
-        if (!RegExp(r'^0\d{9}$').hasMatch(phone)) throw ApiException('Enter a 10-digit Thai mobile number');
-        otpRequested = true;
-        return 'REF-${_rng.nextInt(9000) + 1000}';
-      });
+  Future<String> requestOtp(String phone) => _call(
+        'POST',
+        '/public/signin/request-otp',
+        () {
+          if (!RegExp(r'^0\d{9}$').hasMatch(phone)) throw ApiException('Enter a 10-digit Thai mobile number');
+          otpRequested = true;
+          return 'REF-${_rng.nextInt(9000) + 1000}';
+        },
+        remote: () async {
+          await backendClient.postJson('/public/auth/otp/request', {'phone': phone});
+        },
+      );
 
-  Future<void> verifyOtp(String otp) => _call('POST', '/public/signin/verify-otp', () {
-        if (!otpRequested) throw ApiException('Request an OTP first');
-        if (otp != demoOtp) throw ApiException('Incorrect OTP (demo OTP is $demoOtp)');
-        otpVerified = true;
-      });
+  Future<void> verifyOtp(String otp) => _call(
+        'POST',
+        '/public/signin/verify-otp',
+        () {
+          if (!otpRequested) throw ApiException('Request an OTP first');
+          if (otp != demoOtp) throw ApiException('Incorrect OTP (demo OTP is $demoOtp)');
+          otpVerified = true;
+        },
+        remote: () async {
+          await backendClient.postJson('/public/auth/otp/verify', {'phone': demoPhone, 'otp': otp});
+        },
+      );
 
-  Future<void> verifyPin(String pin) => _call('POST', '/secure/user/pin/verify', () {
-        if (!otpVerified) throw ApiException('Verify OTP first');
-        if (pin != demoPin) throw ApiException('Incorrect PIN (demo PIN is $demoPin)');
-        signedIn = true;
-      });
+  Future<void> verifyPin(String pin) => _call(
+        'POST',
+        '/secure/user/pin/verify',
+        () {
+          if (!otpVerified) throw ApiException('Verify OTP first');
+          if (pin != demoPin) throw ApiException('Incorrect PIN (demo PIN is $demoPin)');
+          signedIn = true;
+        },
+        remote: () async {
+          final res = await backendClient.postJson('/protect/auth/pin/verify', {'pin': pin});
+          if (res is Map<String, dynamic> && res['access_token'] is String) {
+            backendClient.setToken(res['access_token'] as String);
+          }
+          unawaited(syncFromBackend());
+        },
+      );
 
-  Future<void> signOut() => _call('POST', '/secure/signin/signout', () {
-        signedIn = false;
-        otpRequested = false;
-        otpVerified = false;
-      });
+  Future<void> signOut() => _call(
+        'POST',
+        '/secure/signin/signout',
+        () {
+          signedIn = false;
+          otpRequested = false;
+          otpVerified = false;
+        },
+        remote: () async {
+          await backendClient.postJson('/protect/auth/signout', {});
+        },
+      );
 
   // ---- /secure/kyc ----
   Map<String, String> kycStatus = {
@@ -257,129 +436,203 @@ class MockApi extends ChangeNotifier {
       });
 
   // ---- /secure/saving-account ----
-  Future<void> transfer({required String bank, required String account, required double amount}) =>
-      _call('POST', '/secure/saving-account/accounts/transfer-confirm', () {
-        _requireAuth();
-        if (account.replaceAll('-', '').length < 10) throw ApiException('Invalid account number');
-        if (amount <= 0) throw ApiException('Enter an amount');
-        if (amount > saveThb) throw ApiException('Insufficient balance');
-        saveThb -= amount;
-        transactions.insert(0, Txn('Transfer to $bank $account', 'SAVE', -amount, 'THB'));
-      });
+  Future<void> transfer({required String bank, required String account, required double amount}) => _call(
+        'POST',
+        '/secure/saving-account/accounts/transfer-confirm',
+        () {
+          _requireAuth();
+          if (account.replaceAll('-', '').length < 10) throw ApiException('Invalid account number');
+          if (amount <= 0) throw ApiException('Enter an amount');
+          if (amount > saveThb) throw ApiException('Insufficient balance');
+          saveThb -= amount;
+          transactions.insert(0, Txn('Transfer to $bank $account', 'SAVE', -amount, 'THB'));
+        },
+        remote: () async {
+          await backendClient.postJson('/secure/transfer/confirm', {
+            'bank_code': bank,
+            'to_account': account,
+            'amount_thb': amount,
+          });
+        },
+      );
 
   // ---- /secure/fx-bff ----
-  Future<void> exchange({required bool buyUsd, required double amount}) =>
-      _call('POST', '/secure/fx-bff/order-confirm', () {
-        _requireAuth();
-        if (amount <= 0) throw ApiException('Enter an amount');
-        if (buyUsd) {
-          final thb = amount * fxBuy;
-          if (thb > saveThb) throw ApiException('Insufficient THB balance');
-          saveThb -= thb;
-          fcdUsd += amount;
-          transactions.insert(0, Txn('Buy USD @ ${fxBuy.toStringAsFixed(2)}', 'FCD', amount, 'USD'));
-        } else {
-          if (amount > fcdUsd) throw ApiException('Insufficient USD balance');
-          fcdUsd -= amount;
-          saveThb += amount * fxSell;
-          transactions.insert(0, Txn('Sell USD @ ${fxSell.toStringAsFixed(2)}', 'FCD', -amount, 'USD'));
-        }
-      });
+  Future<void> exchange({required bool buyUsd, required double amount}) => _call(
+        'POST',
+        '/secure/fx-bff/order-confirm',
+        () {
+          _requireAuth();
+          if (amount <= 0) throw ApiException('Enter an amount');
+          if (buyUsd) {
+            final thb = amount * fxBuy;
+            if (thb > saveThb) throw ApiException('Insufficient THB balance');
+            saveThb -= thb;
+            fcdUsd += amount;
+            transactions.insert(0, Txn('Buy USD @ ${fxBuy.toStringAsFixed(2)}', 'FCD', amount, 'USD'));
+          } else {
+            if (amount > fcdUsd) throw ApiException('Insufficient USD balance');
+            fcdUsd -= amount;
+            saveThb += amount * fxSell;
+            transactions.insert(0, Txn('Sell USD @ ${fxSell.toStringAsFixed(2)}', 'FCD', -amount, 'USD'));
+          }
+        },
+        remote: () async {
+          await backendClient.postJson('/secure/fx/order', {
+            'currency': 'USD',
+            'side': buyUsd ? 'BUY' : 'SELL',
+            'amount_foreign': amount,
+          });
+        },
+      );
 
   // ---- /secure/stock-order (US, fractional, USD) ----
-  Future<void> orderUs({required String symbol, required bool buy, required double usd}) =>
-      _call('POST', '/secure/stock-order/orders', () {
-        _requireAuth();
-        final a = assets[symbol]!;
-        if (usd < 1.5) throw ApiException('Minimum order is 1.50 USD (~50 THB)');
-        final qty = usd / a.price;
-        if (buy) {
-          if (usd > fcdUsd) throw ApiException('Insufficient USD. Exchange THB to USD first.');
-          fcdUsd -= usd;
-          final h = holdings.putIfAbsent(symbol, () => Holding(symbol, 0, 0));
-          h.qty += qty;
-          h.cost += usd;
-          _completeMission('m2');
-        } else {
-          final h = holdings[symbol];
-          if (h == null || h.qty + 1e-9 < qty) throw ApiException('Not enough shares to sell');
-          h.cost -= h.cost * (qty / h.qty);
-          h.qty -= qty;
-          if (h.qty < 1e-6) holdings.remove(symbol);
-          fcdUsd += usd;
-        }
-        orders.insert(0, {'symbol': symbol, 'side': buy ? 'BUY' : 'SELL', 'qty': qty, 'price': a.price, 'ccy': 'USD'});
-        transactions.insert(0, Txn('${buy ? 'Buy' : 'Sell'} $symbol ${qty.toStringAsFixed(4)} sh', 'INVEST', buy ? -usd : usd, 'USD'));
-      });
+  Future<void> orderUs({required String symbol, required bool buy, required double usd}) => _call(
+        'POST',
+        '/secure/stock-order/orders',
+        () {
+          _requireAuth();
+          final a = assets[symbol]!;
+          if (usd < 1.5) throw ApiException('Minimum order is 1.50 USD (~50 THB)');
+          final qty = usd / a.price;
+          if (buy) {
+            if (usd > fcdUsd) throw ApiException('Insufficient USD. Exchange THB to USD first.');
+            fcdUsd -= usd;
+            final h = holdings.putIfAbsent(symbol, () => Holding(symbol, 0, 0));
+            h.qty += qty;
+            h.cost += usd;
+            _completeMission('m2');
+          } else {
+            final h = holdings[symbol];
+            if (h == null || h.qty + 1e-9 < qty) throw ApiException('Not enough shares to sell');
+            h.cost -= h.cost * (qty / h.qty);
+            h.qty -= qty;
+            if (h.qty < 1e-6) holdings.remove(symbol);
+            fcdUsd += usd;
+          }
+          orders.insert(0, {'symbol': symbol, 'side': buy ? 'BUY' : 'SELL', 'qty': qty, 'price': a.price, 'ccy': 'USD'});
+          transactions.insert(0, Txn('${buy ? 'Buy' : 'Sell'} $symbol ${qty.toStringAsFixed(4)} sh', 'INVEST', buy ? -usd : usd, 'USD'));
+        },
+        remote: () async {
+          await backendClient.postJson('/secure/stock-order/us', {
+            'symbol': symbol,
+            'side': buy ? 'BUY' : 'SELL',
+            'amount_usd': usd,
+            'order_type': 'MARKET',
+          });
+        },
+      );
 
   // ---- /secure/th-stock-order (SET, board lots of 100) ----
-  Future<void> orderTh({required String symbol, required bool buy, required int qty}) =>
-      _call('POST', '/secure/th-stock-order/order', () {
-        _requireAuth();
-        final a = assets[symbol]!;
-        if (qty <= 0 || qty % 100 != 0) throw ApiException('Thai stocks trade in board lots of 100');
-        final thb = qty * a.price;
-        if (buy) {
+  Future<void> orderTh({required String symbol, required bool buy, required int qty}) => _call(
+        'POST',
+        '/secure/th-stock-order/order',
+        () {
+          _requireAuth();
+          final a = assets[symbol]!;
+          if (qty <= 0 || qty % 100 != 0) throw ApiException('Thai stocks trade in board lots of 100');
+          final thb = qty * a.price;
+          if (buy) {
+            if (thb > saveThb) throw ApiException('Insufficient THB balance');
+            saveThb -= thb;
+            final h = holdings.putIfAbsent(symbol, () => Holding(symbol, 0, 0));
+            h.qty += qty;
+            h.cost += thb;
+          } else {
+            final h = holdings[symbol];
+            if (h == null || h.qty < qty) throw ApiException('Not enough shares to sell');
+            h.cost -= h.cost * (qty / h.qty);
+            h.qty -= qty;
+            if (h.qty == 0) holdings.remove(symbol);
+            saveThb += thb;
+          }
+          orders.insert(0, {'symbol': symbol, 'side': buy ? 'BUY' : 'SELL', 'qty': qty.toDouble(), 'price': a.price, 'ccy': 'THB'});
+        },
+        remote: () async {
+          await backendClient.postJson('/secure/stock-order/th', {
+            'symbol': symbol,
+            'side': buy ? 'BUY' : 'SELL',
+            'qty': qty,
+            'order_type': 'MARKET',
+          });
+        },
+      );
+
+  // ---- /secure/fund-transaction + /secure/dca-schedule ----
+  Future<void> buyFund({required String symbol, required double thb}) => _call(
+        'POST',
+        '/secure/fund-transaction/buy',
+        () {
+          _requireAuth();
+          if (thb < 100) throw ApiException('Minimum fund purchase is 100 THB');
           if (thb > saveThb) throw ApiException('Insufficient THB balance');
           saveThb -= thb;
           final h = holdings.putIfAbsent(symbol, () => Holding(symbol, 0, 0));
-          h.qty += qty;
+          h.qty += thb / assets[symbol]!.price;
           h.cost += thb;
-        } else {
-          final h = holdings[symbol];
-          if (h == null || h.qty < qty) throw ApiException('Not enough shares to sell');
-          h.cost -= h.cost * (qty / h.qty);
-          h.qty -= qty;
-          if (h.qty == 0) holdings.remove(symbol);
-          saveThb += thb;
-        }
-        orders.insert(0, {'symbol': symbol, 'side': buy ? 'BUY' : 'SELL', 'qty': qty.toDouble(), 'price': a.price, 'ccy': 'THB'});
-      });
+        },
+        remote: () async {
+          await backendClient.postJson('/secure/funds/buy', {'symbol': symbol, 'amount_thb': thb});
+        },
+      );
 
-  // ---- /secure/fund-transaction + /secure/dca-schedule ----
-  Future<void> buyFund({required String symbol, required double thb}) =>
-      _call('POST', '/secure/fund-transaction/buy', () {
-        _requireAuth();
-        if (thb < 100) throw ApiException('Minimum fund purchase is 100 THB');
-        if (thb > saveThb) throw ApiException('Insufficient THB balance');
-        saveThb -= thb;
-        final h = holdings.putIfAbsent(symbol, () => Holding(symbol, 0, 0));
-        h.qty += thb / assets[symbol]!.price;
-        h.cost += thb;
-      });
-
-  Future<void> createDca({required String symbol, required double amount, required int day}) =>
-      _call('POST', '/secure/dca-schedule/schedules', () {
-        _requireAuth();
-        if (amount < 100) throw ApiException('Minimum DCA is 100 THB');
-        dcaPlans.add(DcaPlan(symbol, amount, day));
-        _completeMission('m3');
-      });
+  Future<void> createDca({required String symbol, required double amount, required int day}) => _call(
+        'POST',
+        '/secure/dca-schedule/schedules',
+        () {
+          _requireAuth();
+          if (amount < 100) throw ApiException('Minimum DCA is 100 THB');
+          dcaPlans.add(DcaPlan(symbol, amount, day));
+          _completeMission('m3');
+        },
+        remote: () async {
+          await backendClient.postJson('/secure/dca/plans', {
+            'symbol': symbol,
+            'amount_thb': amount,
+            'day_of_month': day,
+          });
+        },
+      );
 
   // ---- /secure/gold-market ----
-  Future<void> tradeGold({required bool buy, required double thb}) =>
-      _call('POST', '/secure/gold-market/trade/confirm', () {
-        _requireAuth();
-        if (thb < 100) throw ApiException('Minimum gold order is 100 THB');
-        final g = thb / assets['GOLD']!.price;
-        if (buy) {
-          if (thb > saveThb) throw ApiException('Insufficient THB balance');
-          saveThb -= thb;
-          goldGram += g;
-          _completeMission('m4');
-        } else {
-          if (g > goldGram + 1e-9) throw ApiException('Not enough gold');
-          goldGram -= g;
-          saveThb += thb;
-        }
-        transactions.insert(0, Txn('${buy ? 'Buy' : 'Sell'} gold ${g.toStringAsFixed(4)} g', 'INVEST', buy ? -thb : thb, 'THB'));
-      });
+  Future<void> tradeGold({required bool buy, required double thb}) => _call(
+        'POST',
+        '/secure/gold-market/trade/confirm',
+        () {
+          _requireAuth();
+          if (thb < 100) throw ApiException('Minimum gold order is 100 THB');
+          final g = thb / assets['GOLD']!.price;
+          if (buy) {
+            if (thb > saveThb) throw ApiException('Insufficient THB balance');
+            saveThb -= thb;
+            goldGram += g;
+            _completeMission('m4');
+          } else {
+            if (g > goldGram + 1e-9) throw ApiException('Not enough gold');
+            goldGram -= g;
+            saveThb += thb;
+          }
+          transactions.insert(0, Txn('${buy ? 'Buy' : 'Sell'} gold ${g.toStringAsFixed(4)} g', 'INVEST', buy ? -thb : thb, 'THB'));
+        },
+        remote: () async {
+          await backendClient.postJson('/secure/gold/trade', {
+            'side': buy ? 'BUY' : 'SELL',
+            'amount_thb': thb,
+          });
+        },
+      );
 
   // ---- /secure/travelcard-management ----
-  Future<void> setCardFrozen(bool v) => _call('POST', '/secure/travelcard-management/cards/freeze', () {
-        _requireAuth();
-        cardFrozen = v;
-      });
+  Future<void> setCardFrozen(bool v) => _call(
+        'POST',
+        '/secure/travelcard-management/cards/freeze',
+        () {
+          _requireAuth();
+          cardFrozen = v;
+        },
+        remote: () async {
+          await backendClient.postJson('/secure/card/freeze', {'frozen': v});
+        },
+      );
 
   // ---- /secure/mission-bff + /secure/social ----
   void _completeMission(String id) {
@@ -388,19 +641,33 @@ class MockApi extends ChangeNotifier {
     }
   }
 
-  Future<void> claimMission(String id) => _call('POST', '/secure/mission-bff/claims/', () {
-        _requireAuth();
-        final m = missions.firstWhere((m) => m.id == id);
-        if (!m.done) throw ApiException('Mission not completed yet');
-        if (m.claimed) throw ApiException('Already claimed');
-        m.claimed = true;
-        points += m.reward;
-      });
+  Future<void> claimMission(String id) => _call(
+        'POST',
+        '/secure/mission-bff/claims/',
+        () {
+          _requireAuth();
+          final m = missions.firstWhere((m) => m.id == id);
+          if (!m.done) throw ApiException('Mission not completed yet');
+          if (m.claimed) throw ApiException('Already claimed');
+          m.claimed = true;
+          points += m.reward;
+        },
+        remote: () async {
+          await backendClient.postJson('/secure/missions/$id/claim', {});
+        },
+      );
 
-  Future<void> toggleFollow(String id) => _call('POST', '/secure/social/portfolios/follow', () {
-        _requireAuth();
-        final g = gurus.firstWhere((g) => g.id == id);
-        g.following = !g.following;
-        g.followers += g.following ? 1 : -1;
-      });
+  Future<void> toggleFollow(String id) => _call(
+        'POST',
+        '/secure/social/portfolios/follow',
+        () {
+          _requireAuth();
+          final g = gurus.firstWhere((g) => g.id == id);
+          g.following = !g.following;
+          g.followers += g.following ? 1 : -1;
+        },
+        remote: () async {
+          await backendClient.postJson('/secure/social/gurus/$id/follow', {});
+        },
+      );
 }
