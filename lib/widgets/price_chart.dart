@@ -1,29 +1,65 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../api/backend_client.dart';
 import '../main.dart';
 
 const _ranges = ['1D', '1W', '1M', '3M', '1Y', 'ALL'];
 const _kDown = Color(0xFFE5484D);
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 class PriceChart extends StatefulWidget {
   final String symbol;
   final double price;
   final double changePct;
   const PriceChart({super.key, required this.symbol, required this.price, required this.changePct});
+
   @override
   State<PriceChart> createState() => _PriceChartState();
 }
 
 class _PriceChartState extends State<PriceChart> {
   int range = 0;
-  int? scrubIdx;
-  List<double>? _prevData;
+  int? _scrubIndex;
+  List<CandlePoint>? _liveCandles;
+  int _loadToken = 0;
 
-  List<double> _series(int rIdx) {
-    final r = Random('${widget.symbol}$rIdx'.hashCode);
+  @override
+  void initState() {
+    super.initState();
+    _loadCandles();
+  }
+
+  @override
+  void didUpdateWidget(covariant PriceChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.symbol != widget.symbol) {
+      _scrubIndex = null;
+      _liveCandles = null;
+      _loadCandles();
+    }
+  }
+
+  Future<void> _loadCandles() async {
+    final token = ++_loadToken;
+    final selectedRange = _ranges[range];
+    final fetched = await api.fetchCandles(widget.symbol, selectedRange);
+    if (!mounted || token != _loadToken) return;
+    setState(() {
+      _liveCandles = (fetched != null && fetched.length >= 2) ? fetched : null;
+      if (_scrubIndex != null) {
+        final len = _points().length;
+        if (_scrubIndex! >= len) _scrubIndex = len - 1;
+      }
+    });
+  }
+
+  List<CandlePoint> _fallbackSeries() {
+    final r = Random('${widget.symbol}$range'.hashCode);
     const n = 48;
-    final pct = rIdx == 0 ? (widget.changePct.abs() < 0.2 ? 1.2 : widget.changePct) : (r.nextDouble() * 30 - 6) * (rIdx + 1) / 4;
+    final pct = range == 0
+        ? (widget.changePct.abs() < 0.2 ? 1.2 : widget.changePct)
+        : (r.nextDouble() * 30 - 6) * (range + 1) / 4;
     final start = widget.price / (1 + pct / 100);
     final vol = (widget.price - start).abs() * 0.18 + widget.price * 0.002;
     var v = 0.0, m = 0.0;
@@ -33,156 +69,185 @@ class _PriceChartState extends State<PriceChart> {
       v += m;
       walk.add(v);
     }
-    return [for (var i = 0; i < n; i++) start + (widget.price - start) * i / (n - 1) + walk[i] - walk.last * i / (n - 1)];
+    const stepDurations = [
+      Duration(minutes: 15), // 1D
+      Duration(hours: 3), // 1W
+      Duration(hours: 15), // 1M
+      Duration(days: 2), // 3M
+      Duration(days: 7), // 1Y
+      Duration(days: 30), // ALL
+    ];
+    final step = stepDurations[range];
+    final now = DateTime.now();
+    return [
+      for (var i = 0; i < n; i++)
+        () {
+          final close = max(
+            0.01,
+            start + (widget.price - start) * i / (n - 1) + walk[i] - walk.last * i / (n - 1),
+          );
+          final ts = now.subtract(step * (n - 1 - i));
+          return CandlePoint(ts: ts, open: close, high: close, low: close, close: close);
+        }()
+    ];
   }
 
-  String _timeLabel(int i, int total) {
-    final frac = i / (total - 1);
-    switch (range) {
-      case 0:
-        final mins = (9 * 60 + 30 + frac * 390).round();
-        final h = (mins ~/ 60).toString().padLeft(2, '0');
-        final m = (mins % 60).toString().padLeft(2, '0');
-        return 'Today $h:$m';
-      case 1:
-        const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-        return days[(frac * (days.length - 1)).round()];
-      case 2:
-        final d = (1 + frac * 29).round();
-        return 'Day $d of 30';
-      case 3:
-        final w = (1 + frac * 11).round();
-        return 'Week $w of 12';
-      case 4:
-        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        return months[(frac * 11).round()];
-      default:
-        final yr = (2021 + frac * 5).round();
-        return '$yr';
+  List<CandlePoint> _points() => _liveCandles ?? _fallbackSeries();
+
+  void _updateScrub(double localX, double width, int count) {
+    if (width <= 0 || count < 2) return;
+    final ratio = (localX / width).clamp(0.0, 1.0);
+    final idx = (ratio * (count - 1)).round().clamp(0, count - 1);
+    if (_scrubIndex != idx) {
+      setState(() => _scrubIndex = idx);
     }
   }
 
-  void _updateScrub(double dx, double width, int len) {
-    if (width <= 0) return;
-    final idx = ((dx / width) * (len - 1)).round().clamp(0, len - 1);
-    if (idx != scrubIdx) {
-      HapticFeedback.selectionClick();
-      setState(() => scrubIdx = idx);
+  void _clearScrub() {
+    if (_scrubIndex != null) {
+      setState(() => _scrubIndex = null);
     }
+  }
+
+  String _formatPrice(double value) {
+    final decimals = value < 50 ? 4 : 2;
+    return value.toStringAsFixed(decimals);
+  }
+
+  String _formatTimestamp(DateTime dt) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    final hhmm = '${two(dt.hour)}:${two(dt.minute)}';
+    final dayMon = '${dt.day} ${_months[dt.month - 1]}';
+    if (range == 0) return hhmm;
+    if (range == 1) return '$dayMon, $hhmm';
+    return '$dayMon ${dt.year}';
   }
 
   @override
   Widget build(BuildContext context) {
-    final data = _series(range);
-    final from = _prevData ?? data;
-    final up = data.last >= data.first;
+    final pts = _points();
+    final closes = pts.map((e) => e.close).toList(growable: false);
+    final up = closes.last >= closes.first;
     final color = up ? kGreen : _kDown;
-    final activeIdx = scrubIdx;
-    final scrubPrice = activeIdx != null ? data[activeIdx] : null;
-    final scrubPct = activeIdx != null ? (data[activeIdx] - data.first) / data.first * 100 : null;
+    final activeIdx = _scrubIndex?.clamp(0, pts.length - 1);
+    final scrubbed = activeIdx != null ? pts[activeIdx] : null;
+    final scrubDeltaPct = scrubbed != null && closes.first > 0
+        ? ((scrubbed.close - closes.first) / closes.first) * 100
+        : null;
 
     return Container(
       key: const Key('priceChart'),
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: const [BoxShadow(color: Color(0x0D064440), blurRadius: 12, offset: Offset(0, 4))],
-      ),
-      child: Column(children: [
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 160),
-          child: activeIdx != null
-              ? Row(
-                  key: ValueKey('scrub_$activeIdx'),
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(children: [
-                      Text(
-                        scrubPrice!.toStringAsFixed(scrubPrice < 50 ? 4 : 2),
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: kTealDark),
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: (scrubPct! >= 0 ? kGreen : _kDown).withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(8),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 28,
+            child: Row(
+              children: [
+                if (scrubbed != null)
+                  Container(
+                    key: const Key('chartScrubBadge'),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          _formatPrice(scrubbed.close),
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
                         ),
-                        child: Text(
-                          '${scrubPct >= 0 ? '+' : ''}${scrubPct.toStringAsFixed(2)}%',
-                          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: scrubPct >= 0 ? kGreen : _kDown),
+                        if (scrubDeltaPct != null) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            '${scrubDeltaPct >= 0 ? '+' : ''}${scrubDeltaPct.toStringAsFixed(2)}%',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: scrubDeltaPct >= 0 ? kGreen : _kDown,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(width: 8),
+                        Text(
+                          _formatTimestamp(scrubbed.ts),
+                          style: const TextStyle(fontSize: 11, color: Color(0xFF5A6560)),
                         ),
-                      ),
-                    ]),
-                    Text(_timeLabel(activeIdx, data.length), style: const TextStyle(fontSize: 11, color: Color(0xFF6B7C78), fontWeight: FontWeight.w600)),
-                  ],
-                )
-              : Row(
-                  key: const ValueKey('hint'),
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text('${_ranges[range]} range', style: const TextStyle(fontSize: 11, color: Color(0xFF6B7C78), fontWeight: FontWeight.w600)),
-                    const Text('Drag chart to inspect', style: TextStyle(fontSize: 11, color: Color(0xFF8EA19C))),
-                  ],
-                ),
-        ),
-        const SizedBox(height: 6),
-        LayoutBuilder(
-          builder: (context, constraints) => GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onHorizontalDragStart: (d) => _updateScrub(d.localPosition.dx, constraints.maxWidth, data.length),
-            onHorizontalDragUpdate: (d) => _updateScrub(d.localPosition.dx, constraints.maxWidth, data.length),
-            onHorizontalDragEnd: (_) => setState(() => scrubIdx = null),
-            onTapDown: (d) => _updateScrub(d.localPosition.dx, constraints.maxWidth, data.length),
-            onTapUp: (_) => setState(() => scrubIdx = null),
-            onTapCancel: () => setState(() => scrubIdx = null),
-            child: TweenAnimationBuilder<double>(
-              key: ValueKey('chart_${widget.symbol}_$range'),
-              tween: Tween<double>(begin: 0, end: 1),
-              duration: const Duration(milliseconds: 340),
-              curve: Curves.easeOutCubic,
-              builder: (_, t, _) {
-                final interp = [
-                  for (var i = 0; i < data.length; i++) from[i] + (data[i] - from[i]) * t,
-                ];
-                return SizedBox(
-                  height: 170,
-                  width: double.infinity,
-                  child: CustomPaint(painter: _ChartPainter(interp, color, scrubIdx)),
+                      ],
+                    ),
+                  )
+                else
+                  const Text(
+                    'Drag chart to inspect price',
+                    style: TextStyle(fontSize: 11, color: Color(0xFF8A9691)),
+                  ),
+                const Spacer(),
+                if (_liveCandles != null)
+                  Container(
+                    key: const Key('chartLiveBadge'),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: kGreen.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Text(
+                      'LIVE',
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: kGreen),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 170,
+            width: double.infinity,
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                return MouseRegion(
+                  onHover: (e) => _updateScrub(e.localPosition.dx, width, pts.length),
+                  onExit: (_) => _clearScrub(),
+                  child: GestureDetector(
+                    key: const Key('priceChartCanvas'),
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (_) => _clearScrub(),
+                    onTapCancel: _clearScrub,
+                    onHorizontalDragDown: (d) => _updateScrub(d.localPosition.dx, width, pts.length),
+                    onHorizontalDragStart: (d) => _updateScrub(d.localPosition.dx, width, pts.length),
+                    onHorizontalDragUpdate: (d) => _updateScrub(d.localPosition.dx, width, pts.length),
+                    onHorizontalDragEnd: (_) => _clearScrub(),
+                    onHorizontalDragCancel: _clearScrub,
+                    child: CustomPaint(
+                      painter: _ChartPainter(closes, color, scrubIndex: activeIdx),
+                    ),
+                  ),
                 );
               },
             ),
           ),
-        ),
-        const SizedBox(height: 10),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            for (var i = 0; i < _ranges.length; i++)
-              Material(
-                color: Colors.transparent,
-                borderRadius: BorderRadius.circular(20),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              for (var i = 0; i < _ranges.length; i++)
+                GestureDetector(
                   key: Key('range_${_ranges[i]}'),
-                  borderRadius: BorderRadius.circular(20),
-                  splashColor: color.withValues(alpha: 0.2),
                   onTap: () {
-                    if (i == range) return;
-                    HapticFeedback.selectionClick();
                     setState(() {
-                      _prevData = data;
                       range = i;
-                      scrubIdx = null;
+                      _scrubIndex = null;
                     });
+                    _loadCandles();
                   },
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOutCubic,
+                  child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: i == range ? color.withValues(alpha: 0.14) : Colors.transparent,
+                      color: i == range ? color.withValues(alpha: 0.12) : Colors.transparent,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
@@ -195,10 +260,10 @@ class _PriceChartState extends State<PriceChart> {
                     ),
                   ),
                 ),
-              ),
-          ],
-        ),
-      ]),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -206,20 +271,25 @@ class _PriceChartState extends State<PriceChart> {
 class _ChartPainter extends CustomPainter {
   final List<double> d;
   final Color c;
-  final int? scrubIdx;
-  _ChartPainter(this.d, this.c, this.scrubIdx);
+  final int? scrubIndex;
+
+  _ChartPainter(this.d, this.c, {this.scrubIndex});
 
   @override
   void paint(Canvas canvas, Size s) {
+    if (d.length < 2) return;
     final lo = d.reduce(min), hi = d.reduce(max);
-    final span = hi - lo == 0 ? 1 : hi - lo;
-    Offset p(int i) => Offset(s.width * i / (d.length - 1), s.height * 0.92 - (d[i] - lo) / span * s.height * 0.82);
+    final span = hi - lo == 0 ? 1.0 : hi - lo;
+    Offset p(int i) =>
+        Offset(s.width * i / (d.length - 1), s.height * 0.92 - (d[i] - lo) / span * s.height * 0.82);
+
     final grid = Paint()
       ..color = const Color(0xFFEDF1EE)
       ..strokeWidth = 1;
     for (var g = 1; g < 4; g++) {
       canvas.drawLine(Offset(0, s.height * g / 4), Offset(s.width, s.height * g / 4), grid);
     }
+
     final base = p(0).dy;
     final dash = Paint()
       ..color = const Color(0xFFB8C2BC)
@@ -227,48 +297,54 @@ class _ChartPainter extends CustomPainter {
     for (var x = 0.0; x < s.width; x += 8) {
       canvas.drawLine(Offset(x, base), Offset(x + 4, base), dash);
     }
+
     final line = Path()..moveTo(p(0).dx, p(0).dy);
     for (var i = 1; i < d.length; i++) {
       final a = p(i - 1), b = p(i), mx = (a.dx + b.dx) / 2;
       line.cubicTo(mx, a.dy, mx, b.dy, b.dx, b.dy);
     }
+
     final area = Path.from(line)
       ..lineTo(s.width, s.height)
       ..lineTo(0, s.height)
       ..close();
     canvas.drawPath(
-        area,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [c.withValues(alpha: 0.28), c.withValues(alpha: 0.0)],
-          ).createShader(Offset.zero & s));
+      area,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [c.withValues(alpha: 0.28), c.withValues(alpha: 0.0)],
+        ).createShader(Offset.zero & s),
+    );
     canvas.drawPath(
-        line,
-        Paint()
-          ..color = c
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.4
-          ..strokeCap = StrokeCap.round);
+      line,
+      Paint()
+        ..color = c
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..strokeCap = StrokeCap.round,
+    );
 
-    final focus = scrubIdx != null ? p(scrubIdx!) : p(d.length - 1);
-    if (scrubIdx != null) {
-      final vLine = Paint()
-        ..color = c.withValues(alpha: 0.45)
+    if (scrubIndex != null) {
+      final pt = p(scrubIndex!);
+      final crosshair = Paint()
+        ..color = const Color(0xFF6B7570).withValues(alpha: 0.65)
         ..strokeWidth = 1.2;
       for (var y = 0.0; y < s.height; y += 6) {
-        canvas.drawLine(Offset(focus.dx, y), Offset(focus.dx, min(y + 3, s.height)), vLine);
+        canvas.drawLine(Offset(pt.dx, y), Offset(pt.dx, min(y + 3.5, s.height)), crosshair);
       }
-      canvas.drawCircle(focus, 9, Paint()..color = c.withValues(alpha: 0.22));
-      canvas.drawCircle(focus, 5, Paint()..color = Colors.white);
-      canvas.drawCircle(focus, 3.6, Paint()..color = c);
+      canvas.drawCircle(pt, 9, Paint()..color = c.withValues(alpha: 0.22));
+      canvas.drawCircle(pt, 5.5, Paint()..color = Colors.white);
+      canvas.drawCircle(pt, 4, Paint()..color = c);
     } else {
-      canvas.drawCircle(focus, 7, Paint()..color = c.withValues(alpha: 0.2));
-      canvas.drawCircle(focus, 4, Paint()..color = c);
+      final last = p(d.length - 1);
+      canvas.drawCircle(last, 7, Paint()..color = c.withValues(alpha: 0.2));
+      canvas.drawCircle(last, 4, Paint()..color = c);
     }
   }
 
   @override
-  bool shouldRepaint(_ChartPainter o) => o.d != d || o.c != c || o.scrubIdx != scrubIdx;
+  bool shouldRepaint(_ChartPainter o) =>
+      o.d != d || o.c != c || o.scrubIndex != scrubIndex;
 }
