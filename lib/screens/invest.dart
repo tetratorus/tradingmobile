@@ -100,7 +100,10 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
         final unit = isUs ? 'USD' : (isTh ? 'shares (lots of 100)' : 'THB');
         return Scaffold(
           appBar: AppBar(title: Text(a.symbol)),
-          body: ListView(padding: const EdgeInsets.all(16), children: [
+          body: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () => FocusScope.of(context).unfocus(),
+            child: ListView(padding: const EdgeInsets.all(16), children: [
             Text(a.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Row(children: [
@@ -123,8 +126,14 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
             const SizedBox(height: 8),
             Card(
               child: ListTile(
-                title: const Text('Available to trade'),
-                subtitle: Text(isUs ? usd(api.fcdUsd) : thb(api.saveThb)),
+                title: Text(buy || isFund ? 'Cash buying power' : 'Available to sell'),
+                subtitle: Text(
+                  buy || isFund
+                      ? (isUs ? usd(api.fcdUsd) : thb(api.saveThb))
+                      : (h == null
+                          ? 'No ${a.symbol} shares held'
+                          : '${h.qty.toStringAsFixed(isTh ? 0 : 4)} shares · ${isUs ? usd(h.qty * a.price) : thb(h.qty * a.price)}'),
+                ),
               ),
             ),
             const SizedBox(height: 16),
@@ -142,16 +151,11 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
               key: const Key('orderAmount'),
               controller: amount,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              textInputAction: TextInputAction.done,
               decoration: InputDecoration(labelText: 'Amount ($unit)', border: const OutlineInputBorder()),
             ),
-            const SizedBox(height: 12),
-            FilledButton(
-              key: const Key('placeOrder'),
-              onPressed: busy ? null : () => _submit(a.symbol, isUs, isTh),
-              child: Text(isFund ? 'Buy fund' : (buy ? 'Buy ${a.symbol}' : 'Sell ${a.symbol}')),
-            ),
             if (isFund) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               OutlinedButton.icon(
                 key: const Key('setDca'),
                 icon: const Icon(Icons.event_repeat),
@@ -159,6 +163,7 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
                 onPressed: busy
                     ? null
                     : () async {
+                        FocusScope.of(context).unfocus();
                         final v = double.tryParse(amount.text) ?? 0;
                         await runAction(context, () => api.createDca(symbol: a.symbol, amount: v, day: 25), 'DCA plan created');
                       },
@@ -167,7 +172,36 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
               for (final p in api.dcaPlans.where((p) => p.symbol == a.symbol))
                 ListTile(leading: const Icon(Icons.event_repeat), title: Text('DCA ${thb(p.amount)} on day ${p.dayOfMonth}')),
             ],
+            const SizedBox(height: 16),
           ]),
+          ),
+          bottomNavigationBar: AnimatedPadding(
+            duration: const Duration(milliseconds: 120),
+            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+            child: Material(
+              color: Colors.white,
+              elevation: 8,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      key: const Key('placeOrder'),
+                      onPressed: busy
+                          ? null
+                          : () {
+                              FocusScope.of(context).unfocus();
+                              _submit(a.symbol, isUs, isTh);
+                            },
+                      child: Text(isFund ? 'Buy fund' : (buy ? 'Buy ${a.symbol}' : 'Sell ${a.symbol}')),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         );
       },
     );
@@ -210,41 +244,63 @@ class _GoldPanelState extends State<GoldPanel> {
       listenable: api,
       builder: (context, _) {
         final g = api.assets['GOLD']!;
-        return ListView(padding: const EdgeInsets.all(16), children: [
-          const Text('ทองคำ 99.99% · Gold 99.99%', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: kTealDark)),
-          Row(children: [
-            Text('${thb(g.price)}/g', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
-            const SizedBox(width: 10),
-            ChangeText(g.changePct),
-          ]),
-          const SizedBox(height: 12),
-          PriceChart(symbol: 'GOLD', price: g.price, changePct: g.changePct),
-          const SizedBox(height: 12),
-          Card(child: ListTile(title: const Text('Your gold'), subtitle: Text('${api.goldGram.toStringAsFixed(4)} g · ${thb(api.goldThb)}', key: const Key('goldHolding')))),
-          const SizedBox(height: 12),
-          SegmentedButton<bool>(
-            segments: const [ButtonSegment(value: true, label: Text('Buy')), ButtonSegment(value: false, label: Text('Sell', key: Key('goldSell')))],
-            selected: {buy},
-            onSelectionChanged: (s) => setState(() => buy = s.first),
+        return Column(children: [
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () => FocusScope.of(context).unfocus(),
+              child: ListView(padding: const EdgeInsets.all(16), children: [
+                const Text('ทองคำ 99.99% · Gold 99.99%', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: kTealDark)),
+                Row(children: [
+                  Text('${thb(g.price)}/g', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+                  const SizedBox(width: 10),
+                  ChangeText(g.changePct),
+                ]),
+                const SizedBox(height: 12),
+                PriceChart(symbol: 'GOLD', price: g.price, changePct: g.changePct),
+                const SizedBox(height: 12),
+                Card(child: ListTile(title: const Text('Your gold'), subtitle: Text('${api.goldGram.toStringAsFixed(4)} g · ${thb(api.goldThb)}', key: const Key('goldHolding')))),
+                const SizedBox(height: 12),
+                SegmentedButton<bool>(
+                  segments: const [ButtonSegment(value: true, label: Text('Buy')), ButtonSegment(value: false, label: Text('Sell', key: Key('goldSell')))],
+                  selected: {buy},
+                  onSelectionChanged: (s) => setState(() => buy = s.first),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('goldAmount'),
+                  controller: amount,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  textInputAction: TextInputAction.done,
+                  decoration: const InputDecoration(labelText: 'Amount (THB, min 100)', border: OutlineInputBorder()),
+                ),
+                const SizedBox(height: 8),
+                const Text('Physical bar redemption at partner branches (MTS/YLG-style) — mocked.', style: TextStyle(color: Colors.black45)),
+              ]),
+            ),
           ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const Key('goldAmount'),
-            controller: amount,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Amount (THB, min 100)', border: OutlineInputBorder()),
+          Material(
+            color: Colors.white,
+            elevation: 8,
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    key: const Key('goldSubmit'),
+                    onPressed: () async {
+                      FocusScope.of(context).unfocus();
+                      final ok = await runAction(context, () => api.tradeGold(buy: buy, thb: double.tryParse(amount.text) ?? 0), buy ? 'Gold bought' : 'Gold sold');
+                      if (ok) amount.clear();
+                    },
+                    child: Text(buy ? 'Buy gold' : 'Sell gold'),
+                  ),
+                ),
+              ),
+            ),
           ),
-          const SizedBox(height: 12),
-          FilledButton(
-            key: const Key('goldSubmit'),
-            onPressed: () async {
-              final ok = await runAction(context, () => api.tradeGold(buy: buy, thb: double.tryParse(amount.text) ?? 0), buy ? 'Gold bought' : 'Gold sold');
-              if (ok) amount.clear();
-            },
-            child: Text(buy ? 'Buy gold' : 'Sell gold'),
-          ),
-          const SizedBox(height: 8),
-          const Text('Physical bar redemption at partner branches (MTS/YLG-style) — mocked.', style: TextStyle(color: Colors.black45)),
         ]);
       },
     );

@@ -64,36 +64,58 @@ class _TransferPageState extends State<TransferPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Transfer')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        ListenableBuilder(listenable: api, builder: (_, _) => Text('From K Save · ${thb(api.saveThb)}', key: const Key('transferFrom'))),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: bank,
-          decoration: const InputDecoration(labelText: 'Bank', border: OutlineInputBorder()),
-          items: const ['KBANK', 'SCB', 'BBL', 'KTB', 'KKP', 'PromptPay'].map((b) => DropdownMenuItem(value: b, child: Text(b))).toList(),
-          onChanged: (v) => setState(() => bank = v!),
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: ListView(padding: const EdgeInsets.all(16), children: [
+          ListenableBuilder(listenable: api, builder: (_, _) => Text('From K Save · ${thb(api.saveThb)}', key: const Key('transferFrom'))),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: bank,
+            decoration: const InputDecoration(labelText: 'Bank', border: OutlineInputBorder()),
+            items: const ['KBANK', 'SCB', 'BBL', 'KTB', 'KKP', 'PromptPay'].map((b) => DropdownMenuItem(value: b, child: Text(b))).toList(),
+            onChanged: (v) => setState(() => bank = v!),
+          ),
+          const SizedBox(height: 12),
+          TextField(key: const Key('transferAccount'), controller: acct, decoration: const InputDecoration(labelText: 'Account / PromptPay ID', border: OutlineInputBorder())),
+          const SizedBox(height: 12),
+          TextField(
+            key: const Key('transferAmount'),
+            controller: amount,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textInputAction: TextInputAction.done,
+            decoration: const InputDecoration(labelText: 'Amount (THB)', border: OutlineInputBorder()),
+          ),
+        ]),
+      ),
+      bottomNavigationBar: AnimatedPadding(
+        duration: const Duration(milliseconds: 120),
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: Material(
+          color: Colors.white,
+          elevation: 8,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  key: const Key('transferConfirm'),
+                  onPressed: () async {
+                    FocusScope.of(context).unfocus();
+                    final nav = Navigator.of(context);
+                    final ok = await runAction(context,
+                        () => api.transfer(bank: bank, account: acct.text, amount: double.tryParse(amount.text) ?? 0), 'Transfer successful');
+                    if (ok) nav.pop();
+                  },
+                  child: const Text('Confirm transfer'),
+                ),
+              ),
+            ),
+          ),
         ),
-        const SizedBox(height: 12),
-        TextField(key: const Key('transferAccount'), controller: acct, decoration: const InputDecoration(labelText: 'Account / PromptPay ID', border: OutlineInputBorder())),
-        const SizedBox(height: 12),
-        TextField(
-          key: const Key('transferAmount'),
-          controller: amount,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: 'Amount (THB)', border: OutlineInputBorder()),
-        ),
-        const SizedBox(height: 16),
-        FilledButton(
-          key: const Key('transferConfirm'),
-          onPressed: () async {
-            final nav = Navigator.of(context);
-            final ok = await runAction(context,
-                () => api.transfer(bank: bank, account: acct.text, amount: double.tryParse(amount.text) ?? 0), 'Transfer successful');
-            if (ok) nav.pop();
-          },
-          child: const Text('Confirm transfer'),
-        ),
-      ]),
+      ),
     );
   }
 }
@@ -117,34 +139,56 @@ class _FxPageState extends State<FxPage> {
         builder: (context, _) {
           final v = double.tryParse(amount.text) ?? 0;
           final rate = buyUsd ? api.fxBuy : api.fxSell;
-          return ListView(padding: const EdgeInsets.all(16), children: [
-            Text('Rate: 1 USD = ${rate.toStringAsFixed(2)} THB', key: const Key('fxRate'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-            Text('THB ${thb(api.saveThb)} · USD ${usd(api.fcdUsd)}', key: const Key('fxBalances')),
-            const SizedBox(height: 12),
-            SegmentedButton<bool>(
-              segments: const [ButtonSegment(value: true, label: Text('THB → USD')), ButtonSegment(value: false, label: Text('USD → THB', key: Key('fxSellUsd')))],
-              selected: {buyUsd},
-              onSelectionChanged: (s) => setState(() => buyUsd = s.first),
+          return Column(children: [
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => FocusScope.of(context).unfocus(),
+                child: ListView(padding: const EdgeInsets.all(16), children: [
+                  Text('Rate: 1 USD = ${rate.toStringAsFixed(2)} THB', key: const Key('fxRate'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  Text('THB ${thb(api.saveThb)} · USD ${usd(api.fcdUsd)}', key: const Key('fxBalances')),
+                  const SizedBox(height: 12),
+                  SegmentedButton<bool>(
+                    segments: const [ButtonSegment(value: true, label: Text('THB → USD')), ButtonSegment(value: false, label: Text('USD → THB', key: Key('fxSellUsd')))],
+                    selected: {buyUsd},
+                    onSelectionChanged: (s) => setState(() => buyUsd = s.first),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('fxAmount'),
+                    controller: amount,
+                    onChanged: (_) => setState(() {}),
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    textInputAction: TextInputAction.done,
+                    decoration: const InputDecoration(labelText: 'Amount (USD)', border: OutlineInputBorder()),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(buyUsd ? 'You pay ${thb(v * rate)}' : 'You receive ${thb(v * rate)}'),
+                ]),
+              ),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('fxAmount'),
-              controller: amount,
-              onChanged: (_) => setState(() {}),
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Amount (USD)', border: OutlineInputBorder()),
-            ),
-            const SizedBox(height: 8),
-            Text(buyUsd ? 'You pay ${thb(v * rate)}' : 'You receive ${thb(v * rate)}'),
-            const SizedBox(height: 16),
-            FilledButton(
-              key: const Key('fxConfirm'),
-              onPressed: () async {
-                final nav = Navigator.of(context);
-                final ok = await runAction(context, () => api.exchange(buyUsd: buyUsd, amount: v), 'Exchange completed');
-                if (ok) nav.pop();
-              },
-              child: const Text('Confirm exchange'),
+            Material(
+              color: Colors.white,
+              elevation: 8,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      key: const Key('fxConfirm'),
+                      onPressed: () async {
+                        FocusScope.of(context).unfocus();
+                        final nav = Navigator.of(context);
+                        final ok = await runAction(context, () => api.exchange(buyUsd: buyUsd, amount: v), 'Exchange completed');
+                        if (ok) nav.pop();
+                      },
+                      child: const Text('Confirm exchange'),
+                    ),
+                  ),
+                ),
+              ),
             ),
           ]);
         },
