@@ -8,7 +8,7 @@ import 'package:kbank_invest/main.dart';
 import 'package:kbank_invest/widgets/price_chart.dart';
 
 void main() {
-  testWidgets('PriceChart supports interactive drag scrubbing and clears on release', (t) async {
+  testWidgets('PriceChart supports sticky drag scrubbing and clears on range change or badge tap', (t) async {
     api = MockApi(latency: Duration.zero, streaming: false, enableBackend: false);
     await t.pumpWidget(
       const MaterialApp(
@@ -36,6 +36,10 @@ void main() {
     expect(find.byKey(const Key('chartScrubBadge')), findsOneWidget);
 
     await gesture.up();
+    await t.pump();
+    expect(find.byKey(const Key('chartScrubBadge')), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('chartScrubBadge')));
     await t.pump();
     expect(find.byKey(const Key('chartScrubBadge')), findsNothing);
 

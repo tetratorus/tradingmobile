@@ -149,37 +149,42 @@ class _PriceChartState extends State<PriceChart> {
             child: Row(
               children: [
                 if (scrubbed != null)
-                  Container(
-                    key: const Key('chartScrubBadge'),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          _formatPrice(scrubbed.close),
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
-                        ),
-                        if (scrubDeltaPct != null) ...[
-                          const SizedBox(width: 6),
+                  GestureDetector(
+                    onTap: _clearScrub,
+                    child: Container(
+                      key: const Key('chartScrubBadge'),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
                           Text(
-                            '${scrubDeltaPct >= 0 ? '+' : ''}${scrubDeltaPct.toStringAsFixed(2)}%',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: scrubDeltaPct >= 0 ? kGreen : _kDown,
-                            ),
+                            _formatPrice(scrubbed.close),
+                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
                           ),
+                          if (scrubDeltaPct != null) ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              '${scrubDeltaPct >= 0 ? '+' : ''}${scrubDeltaPct.toStringAsFixed(2)}%',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: scrubDeltaPct >= 0 ? kGreen : _kDown,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(width: 8),
+                          Text(
+                            _formatTimestamp(scrubbed.ts),
+                            style: const TextStyle(fontSize: 11, color: Color(0xFF5A6560)),
+                          ),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.close, size: 12, color: Color(0xFF5A6560)),
                         ],
-                        const SizedBox(width: 8),
-                        Text(
-                          _formatTimestamp(scrubbed.ts),
-                          style: const TextStyle(fontSize: 11, color: Color(0xFF5A6560)),
-                        ),
-                      ],
+                      ),
                     ),
                   )
                 else
@@ -213,19 +218,15 @@ class _PriceChartState extends State<PriceChart> {
                 final width = constraints.maxWidth;
                 return MouseRegion(
                   onHover: (e) => _updateScrub(e.localPosition.dx, width, pts.length),
-                  onExit: (_) => _clearScrub(),
                   child: GestureDetector(
                     key: const Key('priceChartCanvas'),
                     behavior: HitTestBehavior.opaque,
                     onTapDown: (d) => _updateScrub(d.localPosition.dx, width, pts.length),
                     onLongPressStart: (d) => _updateScrub(d.localPosition.dx, width, pts.length),
                     onLongPressMoveUpdate: (d) => _updateScrub(d.localPosition.dx, width, pts.length),
-                    onLongPressEnd: (_) => _clearScrub(),
                     onHorizontalDragDown: (d) => _updateScrub(d.localPosition.dx, width, pts.length),
                     onHorizontalDragStart: (d) => _updateScrub(d.localPosition.dx, width, pts.length),
                     onHorizontalDragUpdate: (d) => _updateScrub(d.localPosition.dx, width, pts.length),
-                    onHorizontalDragEnd: (_) => _clearScrub(),
-                    onHorizontalDragCancel: _clearScrub,
                     child: CustomPaint(
                       painter: _ChartPainter(closes, color, scrubIndex: activeIdx),
                     ),
