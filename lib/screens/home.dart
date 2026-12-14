@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../format.dart';
 import '../main.dart';
 import 'invest.dart';
 import 'wallet.dart';
 import 'portfolio.dart';
+import 'tax_certificate.dart';
 
 class HomeScreen extends StatelessWidget {
   final void Function(int) onNavigate;
@@ -85,9 +87,11 @@ class HomeScreen extends StatelessWidget {
       listenable: Listenable.merge([api, kLang]),
       builder: (context, _) {
         final trending = ['NVDA', 'AAPL', 'TSLA', 'KBANK'].map((s) => api.assets[s]!).toList();
-        return ListView(
-          key: const Key('homeList'),
+        return Stack(
           children: [
+            ListView(
+              key: const Key('homeList'),
+              children: [
             Container(
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 56),
               decoration: const BoxDecoration(
@@ -203,6 +207,31 @@ class HomeScreen extends StatelessWidget {
                 ],
               ),
             ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: KPressable(
+                key: const Key('qa_tax'),
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => _push(context, const TaxCertificatePage()),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(children: [
+                  CircleAvatar(
+                    backgroundColor: const Color(0xFFFFF3DB),
+                    child: const Icon(Icons.receipt_long_outlined, color: kGold, size: 20),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('หนังสือรับรองภาษี · Tax Certificate (50 Tawi)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: kTealDark)),
+                      Text('Download 2026 dividend & withholding tax statement', style: TextStyle(color: Color(0xFF6B7C78), fontSize: 11.5)),
+                    ]),
+                  ),
+                  const Icon(Icons.chevron_right, color: Color(0xFF6B7C78), size: 20),
+                ]),
+              ),
+            ),
             const SectionTitle('หุ้นยอดนิยม · Trending now'),
             for (final a in trending)
               KPressable(
@@ -229,7 +258,37 @@ class HomeScreen extends StatelessWidget {
                   ]),
                 ]),
               ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 48),
+          ],
+        ),
+            Positioned(
+              left: 12,
+              bottom: 10,
+              child: KPressable(
+                key: const Key('resetStateHome'),
+                pressedScale: 0.92,
+                borderRadius: BorderRadius.circular(8),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.92),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: const Color(0xFFD0DEDB)),
+                  boxShadow: const [BoxShadow(color: Color(0x14064440), blurRadius: 6, offset: Offset(0, 2))],
+                ),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                onTap: () {
+                  HapticFeedback.mediumImpact();
+                  api.resetAll(keepSignedIn: true);
+                  kLang.reset();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Demo state reset'), duration: Duration(seconds: 2)),
+                  );
+                },
+                child: const Text(
+                  'RESET',
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: Color(0xFF56706B)),
+                ),
+              ),
+            ),
           ],
         );
       },

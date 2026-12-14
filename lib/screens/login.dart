@@ -89,25 +89,64 @@ class _LoginScreenState extends State<LoginScreen> {
             const Text('ออม · ลงทุน · ใช้จ่าย · Save · Invest · Spend', style: TextStyle(color: Color(0xFFB7DDD7), fontSize: 13)),
             const SizedBox(height: 22),
             Expanded(
-              child: Container(
-                width: double.infinity,
-                decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-                padding: const EdgeInsets.all(24),
-                child: SingleChildScrollView(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 260),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    transitionBuilder: (child, anim) => FadeTransition(
-                      opacity: anim,
-                      child: SlideTransition(
-                        position: Tween<Offset>(begin: const Offset(0.05, 0), end: Offset.zero).animate(anim),
-                        child: child,
+              child: Stack(
+                children: [
+                  Container(
+                    width: double.infinity,
+                    decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
+                    child: SingleChildScrollView(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 260),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                            position: Tween<Offset>(begin: const Offset(0.05, 0), end: Offset.zero).animate(anim),
+                            child: child,
+                          ),
+                        ),
+                        child: KeyedSubtree(key: ValueKey('step_$step'), child: _body()),
                       ),
                     ),
-                    child: KeyedSubtree(key: ValueKey('step_$step'), child: _body()),
                   ),
-                ),
+                  Positioned(
+                    left: 14,
+                    bottom: 10,
+                    child: KPressable(
+                      key: const Key('resetStateLogin'),
+                      pressedScale: 0.92,
+                      borderRadius: BorderRadius.circular(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3F7F6),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFD0DEDB)),
+                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                      onTap: () {
+                        HapticFeedback.mediumImpact();
+                        api.resetAll(keepSignedIn: false);
+                        kLang.reset();
+                        setState(() {
+                          step = 0;
+                          pin = '';
+                          otp.clear();
+                          phone.text = MockApi.demoPhone;
+                          ref = null;
+                          error = null;
+                        });
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Demo state reset'), duration: Duration(seconds: 2)),
+                        );
+                      },
+                      child: const Text(
+                        'RESET',
+                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: Color(0xFF56706B)),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

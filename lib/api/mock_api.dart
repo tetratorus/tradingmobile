@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'backend_client.dart';
+import 'tax_service.dart';
 
 export 'backend_client.dart' show BackendClient, CandlePoint;
+export 'tax_service.dart' show TaxCertificate, TaxLineItem;
 
 /// In-app mock backend organised as per-domain services behind
 /// /public, /protect and /secure route groups.
@@ -677,4 +679,112 @@ class MockApi extends ChangeNotifier {
           await backendClient.postJson('/secure/social/gurus/$id/follow', {});
         },
       );
+
+  // ---- /secure/tax ----
+  Future<TaxCertificate> generateTaxCertificate(int taxYear) async {
+    _requireAuth();
+    final path = '/secure/tax/certificate?year=$taxYear';
+    if (latency > Duration.zero && !backendClient.isConnected) {
+      await Future.delayed(latency);
+    }
+    try {
+      final cert = TaxService.generate(
+        taxYear: taxYear,
+        taxpayerName: customerName,
+        holdings: holdings,
+        assets: assets,
+        usdToThbRate: fxSell,
+      );
+      callLog.insert(0, ApiCall('GET', path, 200));
+      notifyListeners();
+      return cert;
+    } catch (_) {
+      callLog.insert(0, ApiCall('GET', path, 500));
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Resets all in-app balances, holdings, orders, transactions, card controls,
+  /// missions, gurus, DCA plans, and call log back to the clean initial state.
+  void resetAll({bool keepSignedIn = true}) {
+    if (!keepSignedIn) {
+      otpRequested = false;
+      otpVerified = false;
+      signedIn = false;
+    }
+    saveThb = 125430.50;
+    fcdUsd = 1250.00;
+    goldGram = 3.25;
+    cardFrozen = false;
+    cardDailyLimit = 50000;
+    points = 120;
+    fxBuy = 34.25;
+    fxSell = 34.05;
+
+    final initialPrices = <String, double>{
+      'AAPL': 231.40,
+      'NVDA': 142.85,
+      'TSLA': 352.10,
+      'MSFT': 441.20,
+      'VOO': 548.30,
+      'PTT': 32.75,
+      'CPALL': 58.50,
+      'KBANK': 152.00,
+      'AOT': 61.25,
+      'K-USA-A': 18.4521,
+      'K-GTECH': 12.1033,
+      'K-FIXED': 11.0207,
+      'GOLD': 2985.00,
+    };
+    for (final entry in initialPrices.entries) {
+      final a = assets[entry.key];
+      if (a != null) {
+        a.price = entry.value;
+        a.prevClose = entry.value;
+      }
+    }
+
+    holdings
+      ..clear()
+      ..addAll({
+        'AAPL': Holding('AAPL', 2.5, 520.0),
+        'NVDA': Holding('NVDA', 4.0, 480.0),
+        'PTT': Holding('PTT', 300, 9900),
+        'K-USA-A': Holding('K-USA-A', 820.5, 14000),
+      });
+
+    transactions
+      ..clear()
+      ..addAll([
+        Txn('Salary - ACME Co.', 'SAVE', 45000, 'THB'),
+        Txn('Starbucks Siam', 'CARD', -165, 'THB'),
+        Txn('Interest', 'SAVE', 82.14, 'THB'),
+      ]);
+
+    orders.clear();
+    dcaPlans
+      ..clear()
+      ..add(DcaPlan('K-USA-A', 2000, 25));
+
+    missions
+      ..clear()
+      ..addAll([
+        Mission('m1', 'Complete KYC', 50, done: true),
+        Mission('m2', 'Place your first US stock order', 100),
+        Mission('m3', 'Set up a DCA plan', 80, done: true),
+        Mission('m4', 'Buy gold', 60),
+      ]);
+
+    gurus
+      ..clear()
+      ..addAll([
+        GuruPort('g1', 'Dr. Niwes', 'Dividend Kings', 14.2, ['PTT', 'KBANK', 'CPALL'], 18234),
+        GuruPort('g2', 'TechMom', 'AI Leaders', 38.7, ['NVDA', 'MSFT', 'AAPL'], 9421),
+        GuruPort('g3', 'Lazy Investor', 'Just S&P 500', 22.1, ['VOO'], 30551),
+      ]);
+
+    callLog.clear();
+    notifyListeners();
+  }
 }

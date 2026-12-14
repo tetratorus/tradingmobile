@@ -16,6 +16,12 @@ class KLang extends ChangeNotifier {
     thai = !thai;
     notifyListeners();
   }
+
+  void reset() {
+    if (!thai) return;
+    thai = false;
+    notifyListeners();
+  }
 }
 
 final kLang = KLang();
