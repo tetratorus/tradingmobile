@@ -27,7 +27,7 @@ class Asset {
   final String name;
   final String market; // US, TH, FUND, GOLD
   double price;
-  final double prevClose;
+  double prevClose;
   Asset(this.symbol, this.name, this.market, this.price) : prevClose = price;
   double get changePct => (price - prevClose) / prevClose * 100;
 }
@@ -133,8 +133,10 @@ class MockApi extends ChangeNotifier {
         for (final item in marketAssets.whereType<Map<String, dynamic>>()) {
           final sym = item['symbol']?.toString();
           final p = (item['price'] as num?)?.toDouble();
+          final pc = (item['prev_close'] as num?)?.toDouble();
           if (sym != null && p != null && p > 0 && assets.containsKey(sym)) {
             assets[sym]!.price = p;
+            if (pc != null && pc > 0) assets[sym]!.prevClose = pc;
           }
         }
       }
@@ -146,6 +148,7 @@ class MockApi extends ChangeNotifier {
           final nav = ((item['nav'] ?? item['price']) as num?)?.toDouble();
           if (sym != null && nav != null && nav > 0 && assets.containsKey(sym)) {
             assets[sym]!.price = nav;
+            assets[sym]!.prevClose = nav;
           }
         }
       }
@@ -153,7 +156,11 @@ class MockApi extends ChangeNotifier {
       final gold = results[2];
       if (gold is Map<String, dynamic>) {
         final gp = ((gold['price_thb_per_gram'] ?? gold['price']) as num?)?.toDouble();
-        if (gp != null && gp > 0) assets['GOLD']!.price = gp;
+        final gpc = (gold['prev_close'] as num?)?.toDouble();
+        if (gp != null && gp > 0) {
+          assets['GOLD']!.price = gp;
+          assets['GOLD']!.prevClose = (gpc != null && gpc > 0) ? gpc : gp;
+        }
       }
 
       final fx = results[3];

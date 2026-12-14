@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../api/backend_client.dart';
 import '../main.dart';
 
@@ -99,6 +100,7 @@ class _PriceChartState extends State<PriceChart> {
     final ratio = (localX / width).clamp(0.0, 1.0);
     final idx = (ratio * (count - 1)).round().clamp(0, count - 1);
     if (_scrubIndex != idx) {
+      HapticFeedback.selectionClick();
       setState(() => _scrubIndex = idx);
     }
   }
@@ -215,8 +217,10 @@ class _PriceChartState extends State<PriceChart> {
                   child: GestureDetector(
                     key: const Key('priceChartCanvas'),
                     behavior: HitTestBehavior.opaque,
-                    onTapUp: (_) => _clearScrub(),
-                    onTapCancel: _clearScrub,
+                    onTapDown: (d) => _updateScrub(d.localPosition.dx, width, pts.length),
+                    onLongPressStart: (d) => _updateScrub(d.localPosition.dx, width, pts.length),
+                    onLongPressMoveUpdate: (d) => _updateScrub(d.localPosition.dx, width, pts.length),
+                    onLongPressEnd: (_) => _clearScrub(),
                     onHorizontalDragDown: (d) => _updateScrub(d.localPosition.dx, width, pts.length),
                     onHorizontalDragStart: (d) => _updateScrub(d.localPosition.dx, width, pts.length),
                     onHorizontalDragUpdate: (d) => _updateScrub(d.localPosition.dx, width, pts.length),

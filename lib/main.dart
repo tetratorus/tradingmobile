@@ -125,32 +125,35 @@ class _MainShellState extends State<MainShell> {
     ];
     return ListenableBuilder(
       listenable: kLang,
-      builder: (_, _) => Scaffold(
-        body: SafeArea(
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, anim) => FadeTransition(
-              opacity: anim,
-              child: SlideTransition(
-                position: Tween<Offset>(begin: const Offset(0, 0.02), end: Offset.zero).animate(anim),
-                child: child,
+      builder: (_, _) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: index == 0 ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+        child: Scaffold(
+          body: SafeArea(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              transitionBuilder: (child, anim) => FadeTransition(
+                opacity: anim,
+                child: SlideTransition(
+                  position: Tween<Offset>(begin: const Offset(0, 0.02), end: Offset.zero).animate(anim),
+                  child: child,
+                ),
               ),
+              child: pages[index],
             ),
-            child: pages[index],
           ),
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: index,
-          onDestinationSelected: go,
-          destinations: [
-            NavigationDestination(key: const Key('tab_home'), icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home), label: kLang.thai ? 'หน้าแรก' : 'Home'),
-            NavigationDestination(key: const Key('tab_invest'), icon: const Icon(Icons.show_chart), label: kLang.thai ? 'ลงทุน' : 'Invest'),
-            NavigationDestination(key: const Key('tab_wallet'), icon: const Icon(Icons.account_balance_wallet_outlined), selectedIcon: const Icon(Icons.account_balance_wallet), label: kLang.thai ? 'กระเป๋าเงิน' : 'Wallet'),
-            NavigationDestination(key: const Key('tab_portfolio'), icon: const Icon(Icons.pie_chart_outline), selectedIcon: const Icon(Icons.pie_chart), label: kLang.thai ? 'พอร์ต' : 'Portfolio'),
-            NavigationDestination(key: const Key('tab_me'), icon: const Icon(Icons.person_outline), selectedIcon: const Icon(Icons.person), label: kLang.thai ? 'โปรไฟล์' : 'Me'),
-          ],
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: index,
+            onDestinationSelected: go,
+            destinations: [
+              NavigationDestination(key: const Key('tab_home'), icon: const Icon(Icons.home_outlined), selectedIcon: const Icon(Icons.home), label: kLang.thai ? 'หน้าแรก' : 'Home'),
+              NavigationDestination(key: const Key('tab_invest'), icon: const Icon(Icons.show_chart), label: kLang.thai ? 'ลงทุน' : 'Invest'),
+              NavigationDestination(key: const Key('tab_wallet'), icon: const Icon(Icons.account_balance_wallet_outlined), selectedIcon: const Icon(Icons.account_balance_wallet), label: kLang.thai ? 'กระเป๋าเงิน' : 'Wallet'),
+              NavigationDestination(key: const Key('tab_portfolio'), icon: const Icon(Icons.pie_chart_outline), selectedIcon: const Icon(Icons.pie_chart), label: kLang.thai ? 'พอร์ต' : 'Portfolio'),
+              NavigationDestination(key: const Key('tab_me'), icon: const Icon(Icons.person_outline), selectedIcon: const Icon(Icons.person), label: kLang.thai ? 'โปรไฟล์' : 'Me'),
+            ],
+          ),
         ),
       ),
     );

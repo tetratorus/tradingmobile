@@ -106,16 +106,18 @@ class BackendClient {
     try {
       final resp = await _http
           .get(Uri.parse('$baseUrl/health'), headers: _headers())
-          .timeout(const Duration(milliseconds: 1200));
+          .timeout(const Duration(milliseconds: 2500));
       if (resp.statusCode == 200) {
         final decoded = jsonDecode(resp.body);
         if (decoded is Map<String, dynamic> && decoded['service'] == 'gateway') {
           _isConnected = true;
+          debugPrint('[BackendClient] Connected to gateway at $baseUrl');
           return true;
         }
       }
-    } catch (_) {
-      // Gateway unreachable — stay offline and fall back to local MockApi.
+      debugPrint('[BackendClient] Health probe non-200 at $baseUrl: ${resp.statusCode}');
+    } catch (e) {
+      debugPrint('[BackendClient] Health probe failed at $baseUrl: $e');
     }
     _isConnected = false;
     return false;

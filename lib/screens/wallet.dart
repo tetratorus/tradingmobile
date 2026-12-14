@@ -29,7 +29,7 @@ class WalletScreen extends StatelessWidget {
             leading: Icon(t.amount >= 0 ? Icons.south_west : Icons.north_east, color: t.amount >= 0 ? kGreen : Colors.red),
             title: Text(t.title),
             subtitle: Text(t.account),
-            trailing: Text('${t.amount >= 0 ? '+' : ''}${t.currency == 'USD' ? usd(t.amount) : thb(t.amount)}'),
+            trailing: Text('${t.amount >= 0 ? '+' : '-'}${t.currency == 'USD' ? usd(t.amount.abs()) : thb(t.amount.abs())}'),
           ),
       ]),
     );

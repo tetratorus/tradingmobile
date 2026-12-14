@@ -12,12 +12,17 @@ class InvestScreen extends StatelessWidget {
       child: Column(children: [
         const Material(
           color: Colors.white,
-          child: TabBar(tabs: [
-            Tab(key: Key('itab_us'), text: 'US stocks'),
-            Tab(key: Key('itab_th'), text: 'Thai stocks'),
-            Tab(key: Key('itab_fund'), text: 'Funds'),
-            Tab(key: Key('itab_gold'), text: 'Gold'),
-          ]),
+          child: TabBar(
+            labelPadding: EdgeInsets.symmetric(horizontal: 6),
+            labelStyle: TextStyle(fontFamily: 'NotoSansThai', fontSize: 13, fontWeight: FontWeight.w700),
+            unselectedLabelStyle: TextStyle(fontFamily: 'NotoSansThai', fontSize: 13, fontWeight: FontWeight.w500),
+            tabs: [
+              Tab(key: Key('itab_us'), text: 'US stocks'),
+              Tab(key: Key('itab_th'), text: 'Thai stocks'),
+              Tab(key: Key('itab_fund'), text: 'Funds'),
+              Tab(key: Key('itab_gold'), text: 'Gold'),
+            ],
+          ),
         ),
         Expanded(
           child: ListenableBuilder(
@@ -40,7 +45,7 @@ class InvestScreen extends StatelessWidget {
       if (market == 'US')
         const Padding(
           padding: EdgeInsets.all(12),
-          child: Text('Fractional shares from 1.50 USD · powered by a broker API (Alpaca-style)', style: TextStyle(color: Colors.black54)),
+          child: Text('Fractional US shares from \$1.50 · Zero commission promo', style: TextStyle(color: Colors.black54)),
         ),
       for (final a in items)
         KPressable(
