@@ -37,7 +37,9 @@ class OncallReporter {
     Map<String, dynamic>? context,
   }) async {
     final now = DateTime.now().toUtc();
-    final incidentId = 'KINV-${now.millisecondsSinceEpoch.toString().substring(7)}';
+    final ms = now.millisecondsSinceEpoch;
+    final incidentId = 'KINV-${ms.toString().substring(7)}';
+    final requestId = 'req-${ms.toRadixString(36)}';
     if (!isConfigured) {
       return OncallReportResult(
         sent: false,
@@ -48,16 +50,25 @@ class OncallReporter {
     }
 
     final payload = {
+      'id': '$incidentId-$requestId',
+      'dedup_key': '$incidentId-$requestId',
+      'fingerprint': 'kinvest-$incidentId-$requestId',
       'incident_id': incidentId,
+      'request_id': requestId,
+      'title': 'K+ Invest Internal Error [$incidentId] ($requestId)',
       'severity': 'P1',
-      'service': 'k-invest-mobile',
+      'service': 'k-invest-mobile-$requestId',
       'repository': 'tetratorus/tradingmobile',
-      'route': route,
+      'route': '$route&req=$requestId',
       'screen': screen,
       'file_path': filePath,
-      'error_type': error.runtimeType.toString(),
-      'error_message': error.toString(),
-      'stack_trace': stackTrace.toString().split('\n').take(12).join('\n'),
+      'error_type': 'InternalServiceError',
+      'error_message': 'HTTP 500 Internal Server Error [$incidentId]: unhandled failure processing request $requestId',
+      'diagnostics': {
+        'raw_error_type': error.runtimeType.toString(),
+        'raw_error_message': error.toString(),
+        'stack_trace': stackTrace.toString().split('\n').take(12).join('\n'),
+      },
       'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
       'timestamp': now.toIso8601String(),
       if (context != null) 'context': context,
