@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kbank_invest/api/mock_api.dart';
 import 'package:kbank_invest/api/oncall_reporter.dart';
+import 'package:kbank_invest/api/tax_service.dart';
 import 'package:kbank_invest/format.dart';
 import 'package:kbank_invest/main.dart';
 import 'package:kbank_invest/screens/wallet.dart';
@@ -136,5 +137,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.byKey(const Key('cardDailyLimitTile')), findsOneWidget);
+  });
+
+  test('P1: 50 Tawi tax certificate converts US dividends with the USDTHB rate', () async {
+    final m = await _signedInApi();
+    final cert = await m.generateTaxCertificate(2026);
+    expect(cert.items.map((i) => i.symbol), containsAll(['AAPL', 'NVDA', 'PTT', 'K-USA-A']));
+
+    final aapl = cert.items.firstWhere((i) => i.symbol == 'AAPL');
+    final expectedDiv = m.holdings['AAPL']!.qty * m.assets['AAPL']!.price * 0.012 * m.fxSell;
+    expect(aapl.dividendThb, closeTo(expectedDiv, 1e-9));
+    expect(aapl.withholdingTaxThb, closeTo(expectedDiv * 0.15, 1e-9));
+    expect(m.callLog.first.status, 200);
+
+    final direct = TaxService.generate(
+      taxYear: 2026,
+      taxpayerName: 'x',
+      holdings: m.holdings,
+      assets: m.assets,
+      usdToThbRate: 33.7,
+    );
+    expect(direct.totalWithholdingTaxThb.isFinite, isTrue);
   });
 }
