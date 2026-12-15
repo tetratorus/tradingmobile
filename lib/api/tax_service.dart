@@ -63,7 +63,8 @@ class TaxService {
           : (asset.market == 'TH' ? 0.045 : 0.025);
       final rawDividend = positionValue * yieldRate;
 
-      final rateKey = asset.market == 'US' ? 'USD_THB' : 'THBTHB';
+      final currency = asset.market == 'US' ? 'USD' : 'THB';
+      final rateKey = '${currency}THB';
       final fx = fxRates[rateKey];
       if (fx == null) {
         throw StateError(
