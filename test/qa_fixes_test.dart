@@ -137,4 +137,17 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byKey(const Key('cardDailyLimitTile')), findsOneWidget);
   });
+
+  test('P1: 50 Tawi tax certificate converts US dividends with the USD/THB rate', () async {
+    final m = await _signedInApi();
+    final cert = await m.generateTaxCertificate(2026);
+
+    final aapl = cert.items.firstWhere((i) => i.symbol == 'AAPL');
+    final a = m.assets['AAPL']!;
+    final expectedDiv = m.holdings['AAPL']!.qty * a.price * 0.012 * m.fxSell;
+    expect(aapl.dividendThb, closeTo(expectedDiv, 1e-6));
+    expect(aapl.withholdingTaxThb, closeTo(expectedDiv * 0.15, 1e-6));
+    expect(cert.items.map((i) => i.symbol), containsAll(['AAPL', 'NVDA', 'PTT', 'K-USA-A']));
+    expect(m.callLog.first.status, 200);
+  });
 }
