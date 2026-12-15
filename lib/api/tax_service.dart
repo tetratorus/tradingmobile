@@ -35,6 +35,8 @@ class TaxCertificate {
 /// Generates the Thai 50 Tawi (หนังสือรับรองการหักภาษี ณ ที่จ่าย) dividend
 /// withholding tax certificate across US, Thai, and Mutual Fund holdings.
 class TaxService {
+  static String fxKey(String currency) => '${currency}THB';
+
   static TaxCertificate generate({
     required int taxYear,
     required String taxpayerName,
@@ -43,8 +45,8 @@ class TaxService {
     required double usdToThbRate,
   }) {
     final fxRates = <String, double>{
-      'THBTHB': 1.0,
-      'USDTHB': usdToThbRate,
+      fxKey('THB'): 1.0,
+      fxKey('USD'): usdToThbRate,
     };
 
     final items = <TaxLineItem>[];
@@ -63,7 +65,7 @@ class TaxService {
           : (asset.market == 'TH' ? 0.045 : 0.025);
       final rawDividend = positionValue * yieldRate;
 
-      final rateKey = asset.market == 'US' ? 'USD_THB' : 'THBTHB';
+      final rateKey = fxKey(asset.market == 'US' ? 'USD' : 'THB');
       final fx = fxRates[rateKey];
       if (fx == null) {
         throw StateError(
