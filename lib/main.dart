@@ -129,6 +129,7 @@ class _MainShellState extends State<MainShell> {
         value: index == 0 ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
         child: Scaffold(
           body: SafeArea(
+            top: index != 0,
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 220),
               switchInCurve: Curves.easeOutCubic,
@@ -164,10 +165,14 @@ Future<bool> runAction(BuildContext context, Future<void> Function() fn, String 
   final messenger = ScaffoldMessenger.of(context);
   try {
     await fn();
-    messenger.showSnackBar(SnackBar(content: Text(success), backgroundColor: kGreen));
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(success), backgroundColor: kGreen));
     return true;
   } on ApiException catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700));
+    messenger
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(e.message), backgroundColor: Colors.red.shade700));
     return false;
   }
 }

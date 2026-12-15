@@ -19,8 +19,17 @@ class _LoginScreenState extends State<LoginScreen> {
   String? ref;
   String? error;
   bool busy = false;
+  int _authGen = 0;
+
+  @override
+  void dispose() {
+    phone.dispose();
+    otp.dispose();
+    super.dispose();
+  }
 
   Future<void> _do(Future<void> Function() fn) async {
+    final gen = ++_authGen;
     setState(() {
       busy = true;
       error = null;
@@ -29,19 +38,26 @@ class _LoginScreenState extends State<LoginScreen> {
       await fn();
     } on ApiException catch (e) {
       HapticFeedback.heavyImpact();
-      setState(() => error = e.message);
+      if (mounted && gen == _authGen) setState(() => error = e.message);
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted && gen == _authGen) setState(() => busy = false);
     }
   }
 
   Future<void> _requestOtp() => _do(() async {
-        ref = await api.requestOtp(phone.text.trim());
-        setState(() => step = 1);
+        final gen = _authGen;
+        final r = await api.requestOtp(phone.text.trim());
+        if (!mounted || gen != _authGen) return;
+        setState(() {
+          ref = r;
+          step = 1;
+        });
       });
 
   Future<void> _verifyOtp() => _do(() async {
+        final gen = _authGen;
         await api.verifyOtp(otp.text.trim());
+        if (!mounted || gen != _authGen) return;
         setState(() => step = 2);
       });
 
@@ -61,136 +77,182 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _demo() => _do(() async {
+        final gen = _authGen;
         await api.requestOtp(MockApi.demoPhone);
+        if (!mounted || gen != _authGen) return;
         await api.verifyOtp(MockApi.demoOtp);
+        if (!mounted || gen != _authGen) return;
         await api.verifyPin(MockApi.demoPin);
       });
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: kTealDark,
-      body: SafeArea(
-        child: Column(
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 12, 20, 0),
-              child: Row(children: [
-                Text('ธนาคารกสิกรไทย · KASIKORNBANK', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600)),
-                Spacer(),
-                LangToggle(dark: true),
-              ]),
-            ),
-            const SizedBox(height: 20),
-            const KBankEmblem(size: 56),
-            const SizedBox(height: 12),
-            const KPlusWordmark(dark: true, size: 30),
-            const SizedBox(height: 6),
-            const Text('ออม · ลงทุน · ใช้จ่าย · Save · Invest · Spend', style: TextStyle(color: Color(0xFFB7DDD7), fontSize: 13)),
-            const SizedBox(height: 22),
-            Expanded(
-              child: Stack(
-                children: [
-                  Container(
-                    width: double.infinity,
-                    decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-                    padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
-                    child: SingleChildScrollView(
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 260),
-                        switchInCurve: Curves.easeOutCubic,
-                        switchOutCurve: Curves.easeInCubic,
-                        transitionBuilder: (child, anim) => FadeTransition(
-                          opacity: anim,
-                          child: SlideTransition(
-                            position: Tween<Offset>(begin: const Offset(0.05, 0), end: Offset.zero).animate(anim),
-                            child: child,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: ListenableBuilder(
+        listenable: kLang,
+        builder: (context, _) => Scaffold(
+          backgroundColor: kTealDark,
+          body: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+                  child: Row(children: [
+                    Expanded(
+                      child: Text(
+                        kLang.t('ธนาคารกสิกรไทย', 'ธนาคารกสิกรไทย · KASIKORNBANK'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const LangToggle(dark: true),
+                  ]),
+                ),
+                const SizedBox(height: 20),
+                const KBankEmblem(size: 56),
+                const SizedBox(height: 12),
+                const KPlusWordmark(dark: true, size: 30),
+                const SizedBox(height: 6),
+                Text(
+                  kLang.t('ออม · ลงทุน · ใช้จ่าย', 'ออม · ลงทุน · ใช้จ่าย · Save · Invest · Spend'),
+                  style: const TextStyle(color: Color(0xFFB7DDD7), fontSize: 13),
+                ),
+                const SizedBox(height: 22),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: Container(
+                          decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+                          padding: const EdgeInsets.fromLTRB(24, 24, 24, 48),
+                          child: SingleChildScrollView(
+                            child: AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 260),
+                              switchInCurve: Curves.easeOutCubic,
+                              switchOutCurve: Curves.easeInCubic,
+                              transitionBuilder: (child, anim) => FadeTransition(
+                                opacity: anim,
+                                child: SlideTransition(
+                                  position: Tween<Offset>(begin: const Offset(0.05, 0), end: Offset.zero).animate(anim),
+                                  child: child,
+                                ),
+                              ),
+                              child: KeyedSubtree(key: ValueKey('step_$step'), child: _body()),
+                            ),
                           ),
                         ),
-                        child: KeyedSubtree(key: ValueKey('step_$step'), child: _body()),
                       ),
-                    ),
+                      Positioned(
+                        left: 14,
+                        bottom: MediaQuery.paddingOf(context).bottom + 10,
+                        child: KPressable(
+                          key: const Key('resetStateLogin'),
+                          pressedScale: 0.92,
+                          borderRadius: BorderRadius.circular(8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF3F7F6),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: const Color(0xFFD0DEDB)),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                          onTap: busy
+                              ? null
+                              : () {
+                                  HapticFeedback.mediumImpact();
+                                  _authGen++;
+                                  api.resetAll(keepSignedIn: false);
+                                  kLang.reset();
+                                  setState(() {
+                                    step = 0;
+                                    pin = '';
+                                    otp.clear();
+                                    phone.text = MockApi.demoPhone;
+                                    ref = null;
+                                    error = null;
+                                  });
+                                  ScaffoldMessenger.of(context)
+                                    ..clearSnackBars()
+                                    ..showSnackBar(
+                                      const SnackBar(content: Text('Demo state reset'), duration: Duration(seconds: 2)),
+                                    );
+                                },
+                          child: const Text(
+                            'RESET',
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: Color(0xFF56706B)),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  Positioned(
-                    left: 14,
-                    bottom: 10,
-                    child: KPressable(
-                      key: const Key('resetStateLogin'),
-                      pressedScale: 0.92,
-                      borderRadius: BorderRadius.circular(8),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF3F7F6),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFD0DEDB)),
-                      ),
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                      onTap: () {
-                        HapticFeedback.mediumImpact();
-                        api.resetAll(keepSignedIn: false);
-                        kLang.reset();
-                        setState(() {
-                          step = 0;
-                          pin = '';
-                          otp.clear();
-                          phone.text = MockApi.demoPhone;
-                          ref = null;
-                          error = null;
-                        });
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Demo state reset'), duration: Duration(seconds: 2)),
-                        );
-                      },
-                      child: const Text(
-                        'RESET',
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: Color(0xFF56706B)),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
   Widget _busyLabel(String text) => busy
-      ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white))
+      ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2.2, color: kGreen))
       : Text(text);
 
   Widget _body() {
     final children = <Widget>[];
     if (step == 0) {
       children.addAll([
-        const Text('เข้าสู่ระบบ · Sign in', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+        Text(kLang.t('เข้าสู่ระบบ', 'เข้าสู่ระบบ · Sign in'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
         const SizedBox(height: 16),
         TextField(
           key: const Key('phoneField'),
           controller: phone,
           keyboardType: TextInputType.phone,
-          decoration: const InputDecoration(labelText: 'Mobile number', border: OutlineInputBorder(), prefixIcon: Icon(Icons.phone)),
+          decoration: InputDecoration(labelText: kLang.t('เบอร์โทรศัพท์มือถือ', 'Mobile number'), border: const OutlineInputBorder(), prefixIcon: const Icon(Icons.phone)),
         ),
         const SizedBox(height: 16),
-        FilledButton(key: const Key('requestOtp'), onPressed: busy ? null : _requestOtp, child: _busyLabel('Request OTP')),
+        FilledButton(key: const Key('requestOtp'), onPressed: busy ? null : _requestOtp, child: _busyLabel(kLang.t('ขอรหัส OTP', 'Request OTP'))),
       ]);
     } else if (step == 1) {
       children.addAll([
-        const Text('ยืนยันรหัส OTP · Enter OTP', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
-        Text('Sent to ${phone.text} · Ref $ref'),
+        Row(children: [
+          IconButton(
+            key: const Key('loginBack'),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
+            icon: const Icon(Icons.arrow_back, color: kTealDark),
+            onPressed: busy ? null : () => setState(() { step = 0; error = null; }),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: Text(kLang.t('ยืนยันรหัส OTP', 'ยืนยันรหัส OTP · Enter OTP'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
+        ]),
+        const SizedBox(height: 4),
+        Text('${kLang.t('ส่งไปที่', 'Sent to')} ${phone.text} · Ref $ref'),
         const SizedBox(height: 16),
         TextField(
           key: const Key('otpField'),
           controller: otp,
           keyboardType: TextInputType.number,
           maxLength: 6,
-          decoration: const InputDecoration(labelText: 'OTP', border: OutlineInputBorder(), helperText: 'Demo OTP: ${MockApi.demoOtp}'),
+          decoration: InputDecoration(labelText: 'OTP', border: const OutlineInputBorder(), helperText: 'Demo OTP: ${MockApi.demoOtp}'),
         ),
-        FilledButton(key: const Key('verifyOtp'), onPressed: busy ? null : _verifyOtp, child: _busyLabel('Verify')),
+        FilledButton(key: const Key('verifyOtp'), onPressed: busy ? null : _verifyOtp, child: _busyLabel(kLang.t('ยืนยัน', 'Verify'))),
       ]);
     } else {
       children.addAll([
-        const Text('ใส่รหัส PIN · Enter your PIN', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700), textAlign: TextAlign.center),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            key: const Key('loginBack'),
+            onPressed: busy ? null : () => setState(() { step = 0; pin = ''; error = null; }),
+            icon: const Icon(Icons.arrow_back, size: 16),
+            label: Text(kLang.t('เปลี่ยนเบอร์โทร', 'Change number')),
+          ),
+        ),
+        Text(kLang.t('ใส่รหัส PIN', 'ใส่รหัส PIN · Enter your PIN'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700), textAlign: TextAlign.center),
         const Text('Demo PIN: ${MockApi.demoPin}', textAlign: TextAlign.center),
         const SizedBox(height: 16),
         Row(
@@ -227,8 +289,8 @@ class _LoginScreenState extends State<LoginScreen> {
       OutlinedButton.icon(
         key: const Key('demoLogin'),
         onPressed: busy ? null : _demo,
-        icon: busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.flash_on),
-        label: const Text('Use demo account'),
+        icon: busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: kGreen)) : const Icon(Icons.flash_on),
+        label: Text(kLang.t('ใช้บัญชีทดลอง', 'Use demo account')),
       ),
     ]);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);

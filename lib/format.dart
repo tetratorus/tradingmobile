@@ -15,6 +15,6 @@ String num2(double v, [int dp = 2]) {
   return neg ? '-$out' : out;
 }
 
-String thb(double v) => '฿${num2(v)}';
-String usd(double v) => '\$${num2(v)}';
+String thb(double v) => v < 0 ? '-฿${num2(v.abs())}' : '฿${num2(v)}';
+String usd(double v) => v < 0 ? '-\$${num2(v.abs())}' : '\$${num2(v)}';
 String pct(double v) => '${v >= 0 ? '+' : ''}${v.toStringAsFixed(2)}%';

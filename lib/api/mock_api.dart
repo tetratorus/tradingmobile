@@ -71,10 +71,14 @@ class GuruPort {
 }
 
 class DcaPlan {
+  final String id;
   final String symbol;
   final double amount;
   final int dayOfMonth;
-  DcaPlan(this.symbol, this.amount, this.dayOfMonth);
+  String status;
+  DcaPlan(this.symbol, this.amount, this.dayOfMonth, {String? id, this.status = 'ACTIVE'})
+      : id = id ?? 'dca_${DateTime.now().microsecondsSinceEpoch}';
+  bool get isPaused => status == 'PAUSED';
 }
 
 class MockApi extends ChangeNotifier {
@@ -264,7 +268,7 @@ class MockApi extends ChangeNotifier {
   ];
 
   final orders = <Map<String, dynamic>>[];
-  final dcaPlans = <DcaPlan>[DcaPlan('K-USA-A', 2000, 25)];
+  final dcaPlans = <DcaPlan>[DcaPlan('K-USA-A', 2000, 25, id: 'dca_0')];
   final missions = <Mission>[
     Mission('m1', 'Complete KYC', 50, done: true),
     Mission('m2', 'Place your first US stock order', 100),
@@ -373,12 +377,16 @@ class MockApi extends ChangeNotifier {
     if (!signedIn) throw ApiException('Not signed in');
   }
 
+  String _pendingPhone = demoPhone;
+  int _dcaSeq = 0;
+
   // ---- /public/signin ----
   Future<String> requestOtp(String phone) => _call(
         'POST',
         '/public/signin/request-otp',
         () {
           if (!RegExp(r'^0\d{9}$').hasMatch(phone)) throw ApiException('Enter a 10-digit Thai mobile number');
+          _pendingPhone = phone;
           otpRequested = true;
           return 'REF-${_rng.nextInt(9000) + 1000}';
         },
@@ -396,7 +404,7 @@ class MockApi extends ChangeNotifier {
           otpVerified = true;
         },
         remote: () async {
-          await backendClient.postJson('/public/auth/otp/verify', {'phone': demoPhone, 'otp': otp});
+          await backendClient.postJson('/public/auth/otp/verify', {'phone': _pendingPhone, 'otp': otp});
         },
       );
 
@@ -450,16 +458,19 @@ class MockApi extends ChangeNotifier {
         '/secure/saving-account/accounts/transfer-confirm',
         () {
           _requireAuth();
-          if (account.replaceAll('-', '').length < 10) throw ApiException('Invalid account number');
-          if (amount <= 0) throw ApiException('Enter an amount');
+          final digits = account.replaceAll(RegExp(r'[-\s]'), '');
+          if (!RegExp(r'^\d{10,13}$').hasMatch(digits)) {
+            throw ApiException('Enter a valid 10–13 digit account or PromptPay ID');
+          }
+          if (!amount.isFinite || amount <= 0) throw ApiException('Enter a valid amount');
           if (amount > saveThb) throw ApiException('Insufficient balance');
           saveThb -= amount;
-          transactions.insert(0, Txn('Transfer to $bank $account', 'SAVE', -amount, 'THB'));
+          transactions.insert(0, Txn('Transfer to $bank ${account.trim()}', 'SAVE', -amount, 'THB'));
         },
         remote: () async {
           await backendClient.postJson('/secure/transfer/confirm', {
             'bank_code': bank,
-            'to_account': account,
+            'to_account': account.trim(),
             'amount_thb': amount,
           });
         },
@@ -471,7 +482,7 @@ class MockApi extends ChangeNotifier {
         '/secure/fx-bff/order-confirm',
         () {
           _requireAuth();
-          if (amount <= 0) throw ApiException('Enter an amount');
+          if (!amount.isFinite || amount <= 0) throw ApiException('Enter a valid amount');
           if (buyUsd) {
             final thb = amount * fxBuy;
             if (thb > saveThb) throw ApiException('Insufficient THB balance');
@@ -501,9 +512,11 @@ class MockApi extends ChangeNotifier {
         () {
           _requireAuth();
           final a = assets[symbol]!;
-          if (usd < 1.5) throw ApiException('Minimum order is 1.50 USD (~50 THB)');
-          final qty = usd / a.price;
+          if (!usd.isFinite || usd <= 0) throw ApiException('Enter a valid USD amount');
+          double actualUsd = usd;
+          double qty = usd / a.price;
           if (buy) {
+            if (usd < 1.5) throw ApiException('Minimum order is 1.50 USD (~50 THB)');
             if (usd > fcdUsd) throw ApiException('Insufficient USD. Exchange THB to USD first.');
             fcdUsd -= usd;
             final h = holdings.putIfAbsent(symbol, () => Holding(symbol, 0, 0));
@@ -512,14 +525,26 @@ class MockApi extends ChangeNotifier {
             _completeMission('m2');
           } else {
             final h = holdings[symbol];
-            if (h == null || h.qty + 1e-9 < qty) throw ApiException('Not enough shares to sell');
-            h.cost -= h.cost * (qty / h.qty);
-            h.qty -= qty;
-            if (h.qty < 1e-6) holdings.remove(symbol);
-            fcdUsd += usd;
+            if (h == null || h.qty <= 0) throw ApiException('Not enough shares to sell');
+            final fullVal = h.qty * a.price;
+            final isFullSell = (usd - fullVal).abs() <= 0.02 || (fullVal < 1.5 && usd >= fullVal - 0.02);
+            if (!isFullSell && usd < 1.5) {
+              throw ApiException('Minimum order is 1.50 USD (~50 THB)');
+            }
+            if (isFullSell) {
+              qty = h.qty;
+              actualUsd = fullVal;
+              holdings.remove(symbol);
+            } else {
+              if (h.qty + 1e-9 < qty) throw ApiException('Not enough shares to sell');
+              h.cost -= h.cost * (qty / h.qty);
+              h.qty -= qty;
+              if (h.qty < 1e-6) holdings.remove(symbol);
+            }
+            fcdUsd += actualUsd;
           }
           orders.insert(0, {'symbol': symbol, 'side': buy ? 'BUY' : 'SELL', 'qty': qty, 'price': a.price, 'ccy': 'USD'});
-          transactions.insert(0, Txn('${buy ? 'Buy' : 'Sell'} $symbol ${qty.toStringAsFixed(4)} sh', 'INVEST', buy ? -usd : usd, 'USD'));
+          transactions.insert(0, Txn('${buy ? 'Buy' : 'Sell'} $symbol ${qty.toStringAsFixed(4)} sh', 'INVEST', buy ? -actualUsd : actualUsd, 'USD'));
         },
         remote: () async {
           await backendClient.postJson('/secure/stock-order/us', {
@@ -555,6 +580,7 @@ class MockApi extends ChangeNotifier {
             saveThb += thb;
           }
           orders.insert(0, {'symbol': symbol, 'side': buy ? 'BUY' : 'SELL', 'qty': qty.toDouble(), 'price': a.price, 'ccy': 'THB'});
+          transactions.insert(0, Txn('${buy ? 'Buy' : 'Sell'} $symbol $qty sh', 'INVEST', buy ? -thb : thb, 'THB'));
         },
         remote: () async {
           await backendClient.postJson('/secure/stock-order/th', {
@@ -572,15 +598,52 @@ class MockApi extends ChangeNotifier {
         '/secure/fund-transaction/buy',
         () {
           _requireAuth();
-          if (thb < 100) throw ApiException('Minimum fund purchase is 100 THB');
+          if (!thb.isFinite || thb < 100) throw ApiException('Minimum fund purchase is 100 THB');
           if (thb > saveThb) throw ApiException('Insufficient THB balance');
+          final a = assets[symbol]!;
+          final units = thb / a.price;
           saveThb -= thb;
           final h = holdings.putIfAbsent(symbol, () => Holding(symbol, 0, 0));
-          h.qty += thb / assets[symbol]!.price;
+          h.qty += units;
           h.cost += thb;
+          orders.insert(0, {'symbol': symbol, 'side': 'BUY', 'qty': units, 'price': a.price, 'ccy': 'THB'});
+          transactions.insert(0, Txn('Buy fund $symbol ${units.toStringAsFixed(2)} u', 'INVEST', -thb, 'THB'));
         },
         remote: () async {
           await backendClient.postJson('/secure/funds/buy', {'symbol': symbol, 'amount_thb': thb});
+        },
+      );
+
+  Future<void> redeemFund({required String symbol, required double thb}) => _call(
+        'POST',
+        '/secure/fund-transaction/redeem',
+        () {
+          _requireAuth();
+          if (!thb.isFinite || thb <= 0) throw ApiException('Enter a valid THB amount');
+          final a = assets[symbol]!;
+          final h = holdings[symbol];
+          if (h == null || h.qty <= 0) throw ApiException('No $symbol units to redeem');
+          final fullVal = h.qty * a.price;
+          final isFullRedeem = (thb - fullVal).abs() <= 0.5 || (fullVal < 100 && thb >= fullVal - 0.5);
+          if (!isFullRedeem && thb < 100) throw ApiException('Minimum fund redeem is 100 THB');
+          double actualThb = thb;
+          double units = thb / a.price;
+          if (isFullRedeem) {
+            units = h.qty;
+            actualThb = fullVal;
+            holdings.remove(symbol);
+          } else {
+            if (units > h.qty + 1e-9) throw ApiException('Not enough $symbol units to redeem');
+            h.cost -= h.cost * (units / h.qty);
+            h.qty -= units;
+            if (h.qty < 1e-6) holdings.remove(symbol);
+          }
+          saveThb += actualThb;
+          orders.insert(0, {'symbol': symbol, 'side': 'SELL', 'qty': units, 'price': a.price, 'ccy': 'THB'});
+          transactions.insert(0, Txn('Redeem fund $symbol ${units.toStringAsFixed(2)} u', 'INVEST', actualThb, 'THB'));
+        },
+        remote: () async {
+          await backendClient.postJson('/secure/funds/redeem', {'symbol': symbol, 'amount_thb': thb});
         },
       );
 
@@ -589,8 +652,10 @@ class MockApi extends ChangeNotifier {
         '/secure/dca-schedule/schedules',
         () {
           _requireAuth();
-          if (amount < 100) throw ApiException('Minimum DCA is 100 THB');
-          dcaPlans.add(DcaPlan(symbol, amount, day));
+          if (!amount.isFinite || amount < 100) throw ApiException('Minimum DCA is 100 THB');
+          final dup = dcaPlans.any((p) => p.symbol == symbol && (p.amount - amount).abs() < 0.01 && p.dayOfMonth == day);
+          if (dup) throw ApiException('DCA plan already exists for $symbol on day $day');
+          dcaPlans.add(DcaPlan(symbol, amount, day, id: 'dca_${++_dcaSeq}'));
           _completeMission('m3');
         },
         remote: () async {
@@ -602,25 +667,67 @@ class MockApi extends ChangeNotifier {
         },
       );
 
+  Future<void> toggleDcaStatus(String planId) => _call(
+        'PATCH',
+        '/secure/dca/plans/$planId',
+        () {
+          _requireAuth();
+          final p = dcaPlans.firstWhere((e) => e.id == planId, orElse: () => throw ApiException('DCA plan not found'));
+          p.status = p.isPaused ? 'ACTIVE' : 'PAUSED';
+        },
+        remote: () async {
+          final p = dcaPlans.firstWhere((e) => e.id == planId);
+          await backendClient.patchJson('/secure/dca/plans/$planId', {'status': p.status});
+        },
+      );
+
+  Future<void> deleteDca(String planId) => _call(
+        'DELETE',
+        '/secure/dca/plans/$planId',
+        () {
+          _requireAuth();
+          final before = dcaPlans.length;
+          dcaPlans.removeWhere((e) => e.id == planId);
+          if (dcaPlans.length == before) throw ApiException('DCA plan not found');
+        },
+        remote: () async {
+          await backendClient.deleteJson('/secure/dca/plans/$planId');
+        },
+      );
+
   // ---- /secure/gold-market ----
   Future<void> tradeGold({required bool buy, required double thb}) => _call(
         'POST',
         '/secure/gold-market/trade/confirm',
         () {
           _requireAuth();
-          if (thb < 100) throw ApiException('Minimum gold order is 100 THB');
-          final g = thb / assets['GOLD']!.price;
+          if (!thb.isFinite || thb <= 0) throw ApiException('Enter a valid THB amount');
+          final price = assets['GOLD']!.price;
+          double actualThb = thb;
+          double g = thb / price;
           if (buy) {
+            if (thb < 100) throw ApiException('Minimum gold order is 100 THB');
             if (thb > saveThb) throw ApiException('Insufficient THB balance');
             saveThb -= thb;
             goldGram += g;
             _completeMission('m4');
           } else {
-            if (g > goldGram + 1e-9) throw ApiException('Not enough gold');
-            goldGram -= g;
-            saveThb += thb;
+            final fullVal = goldGram * price;
+            final isFullSell = goldGram > 0 && ((thb - fullVal).abs() <= 0.5 || (fullVal < 100 && thb >= fullVal - 0.5));
+            if (!isFullSell && thb < 100) throw ApiException('Minimum gold order is 100 THB');
+            if (isFullSell) {
+              g = goldGram;
+              actualThb = fullVal;
+              goldGram = 0;
+            } else {
+              if (g > goldGram + 1e-9) throw ApiException('Not enough gold');
+              goldGram -= g;
+              if (goldGram < 1e-9) goldGram = 0;
+            }
+            saveThb += actualThb;
           }
-          transactions.insert(0, Txn('${buy ? 'Buy' : 'Sell'} gold ${g.toStringAsFixed(4)} g', 'INVEST', buy ? -thb : thb, 'THB'));
+          orders.insert(0, {'symbol': 'GOLD', 'side': buy ? 'BUY' : 'SELL', 'qty': g, 'price': price, 'ccy': 'THB'});
+          transactions.insert(0, Txn('${buy ? 'Buy' : 'Sell'} gold ${g.toStringAsFixed(4)} g', 'INVEST', buy ? -actualThb : actualThb, 'THB'));
         },
         remote: () async {
           await backendClient.postJson('/secure/gold/trade', {
@@ -640,6 +747,21 @@ class MockApi extends ChangeNotifier {
         },
         remote: () async {
           await backendClient.postJson('/secure/card/freeze', {'frozen': v});
+        },
+      );
+
+  Future<void> setCardDailyLimit(double limit) => _call(
+        'POST',
+        '/secure/travelcard-management/cards/limit',
+        () {
+          _requireAuth();
+          if (!limit.isFinite || limit < 1000 || limit > 500000) {
+            throw ApiException('Daily limit must be between 1,000 and 500,000 THB');
+          }
+          cardDailyLimit = limit;
+        },
+        remote: () async {
+          await backendClient.postJson('/secure/card/limit', {'daily_limit_thb': limit});
         },
       );
 
@@ -762,10 +884,12 @@ class MockApi extends ChangeNotifier {
         Txn('Interest', 'SAVE', 82.14, 'THB'),
       ]);
 
+    _pendingPhone = demoPhone;
+    _dcaSeq = 0;
     orders.clear();
     dcaPlans
       ..clear()
-      ..add(DcaPlan('K-USA-A', 2000, 25));
+      ..add(DcaPlan('K-USA-A', 2000, 25, id: 'dca_0'));
 
     missions
       ..clear()

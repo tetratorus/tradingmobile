@@ -12,6 +12,8 @@ const kCanvas = Color(0xFFF0F7F5);
 
 class KLang extends ChangeNotifier {
   bool thai = false; // false = bilingual EN+TH, true = Thai-first
+  String t(String th, String en) => thai ? th : en;
+
   void toggle() {
     thai = !thai;
     notifyListeners();

@@ -6,42 +6,75 @@ class MeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: api,
+      listenable: Listenable.merge([api, kLang]),
       builder: (context, _) => ListView(padding: const EdgeInsets.all(12), children: [
         Card(
           child: ListTile(
             leading: const CircleAvatar(backgroundColor: kGreen, child: Icon(Icons.person, color: Colors.white)),
             title: Text(api.customerName, key: const Key('profileName'), style: const TextStyle(fontWeight: FontWeight.w700)),
-            subtitle: const Text('081-234-5678 · Verified customer'),
+            subtitle: Text(kLang.t('081-234-5678 · ลูกค้าที่ยืนยันตัวตนแล้ว', '081-234-5678 · Verified customer')),
           ),
         ),
         const SizedBox(height: 10),
         Card(
           child: Column(children: [
-            ListTile(key: const Key('openKyc'), leading: const Icon(Icons.verified_user), title: const Text('Identity & KYC'), trailing: const Icon(Icons.chevron_right),
+            ListTile(key: const Key('openKyc'), leading: const Icon(Icons.verified_user), title: Text(kLang.t('ยืนยันตัวตนและ KYC', 'Identity & KYC')), trailing: const Icon(Icons.chevron_right),
                 onTap: () => kPush(context, const KycPage())),
-            const ListTile(leading: Icon(Icons.fingerprint), title: Text('Biometric sign-in'), trailing: Text('On')),
-            const ListTile(leading: Icon(Icons.health_and_safety), title: Text('Insurance (travel / health)'), trailing: Text('1 active')),
-            ListTile(key: const Key('openApiLog'), leading: const Icon(Icons.terminal), title: const Text('Developer: API call log'), trailing: Text('${api.callLog.length}'),
+            ListTile(leading: const Icon(Icons.fingerprint), title: Text(kLang.t('เข้าสู่ระบบด้วยไบโอเมตริกซ์', 'Biometric sign-in')), trailing: Text(kLang.t('เปิด', 'On'))),
+            ListTile(leading: const Icon(Icons.health_and_safety), title: Text(kLang.t('ประกันภัย (ท่องเที่ยว / สุขภาพ)', 'Insurance (travel / health)')), trailing: Text(kLang.t('1 กรมธรรม์', '1 active'))),
+            ListTile(key: const Key('openApiLog'), leading: const Icon(Icons.terminal), title: Text(kLang.t('สำหรับนักพัฒนา: บันทึก API', 'Developer: API call log')), trailing: Text('${api.callLog.length}'),
                 onTap: () => kPush(context, const ApiLogPage())),
           ]),
         ),
         const SizedBox(height: 16),
-        OutlinedButton.icon(key: const Key('signOut'), onPressed: () => api.signOut(), icon: const Icon(Icons.logout), label: const Text('Sign out')),
+        OutlinedButton.icon(key: const Key('signOut'), onPressed: () => api.signOut(), icon: const Icon(Icons.logout), label: Text(kLang.t('ออกจากระบบ', 'Sign out'))),
       ]),
     );
   }
 }
 
-class KycPage extends StatelessWidget {
+class KycPage extends StatefulWidget {
   const KycPage({super.key});
+  @override
+  State<KycPage> createState() => _KycPageState();
+}
+
+class _KycPageState extends State<KycPage> {
+  late Future<Map<String, String>> _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = api.getKycStatus();
+  }
+
+  void _reload() {
+    setState(() {
+      _future = api.getKycStatus();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Identity & KYC')),
+      appBar: AppBar(title: Text(kLang.t('ยืนยันตัวตนและ KYC', 'Identity & KYC'))),
       body: FutureBuilder<Map<String, String>>(
-        future: api.getKycStatus(),
+        future: _future,
         builder: (context, snap) {
+          if (snap.hasError) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.error_outline, color: kRed, size: 36),
+                  const SizedBox(height: 10),
+                  Text(snap.error.toString(), textAlign: TextAlign.center),
+                  const SizedBox(height: 14),
+                  FilledButton.icon(onPressed: _reload, icon: const Icon(Icons.refresh), label: Text(kLang.t('ลองอีกครั้ง', 'Retry'))),
+                ]),
+              ),
+            );
+          }
           if (!snap.hasData) return const Center(child: Text('Loading /secure/kyc/status…'));
           return ListView(padding: const EdgeInsets.all(12), children: [
             for (final e in snap.data!.entries)

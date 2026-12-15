@@ -10,10 +10,11 @@ class PortfolioScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: api,
+      listenable: Listenable.merge([api, kLang]),
       builder: (context, _) {
-        final alloc = api.allocation.entries.where((e) => e.value > 0).toList();
-        final total = api.totalThb;
+        final alloc = api.allocation.entries.where((e) => e.value.isFinite && e.value > 0).toList();
+        final rawTotal = api.totalThb;
+        final total = (rawTotal.isFinite && rawTotal > 0) ? rawTotal : 1.0;
         return ListView(padding: const EdgeInsets.all(12), children: [
           Container(
             padding: const EdgeInsets.all(16),
@@ -29,13 +30,13 @@ class PortfolioScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(color: const Color(0xFFE0F5EE), borderRadius: BorderRadius.circular(12)),
-                  child: const Text('สินทรัพย์ของฉัน', style: TextStyle(color: kTealDark, fontSize: 11, fontWeight: FontWeight.w700)),
+                  child: Text(kLang.t('สินทรัพย์ของฉัน', 'My Assets'), style: const TextStyle(color: kTealDark, fontSize: 11, fontWeight: FontWeight.w700)),
                 ),
               ]),
               const SizedBox(height: 10),
-              const Text('มูลค่าสินทรัพย์รวม · Net worth', style: TextStyle(color: Color(0xFF5B7470), fontSize: 12)),
+              Text(kLang.t('มูลค่าสินทรัพย์รวม', 'มูลค่าสินทรัพย์รวม · Net worth'), style: const TextStyle(color: Color(0xFF5B7470), fontSize: 12)),
               AnimatedNumber(
-                value: total,
+                value: rawTotal.isFinite ? rawTotal : 0,
                 format: thb,
                 textKey: const Key('netWorth'),
                 style: const TextStyle(color: kTealDark, fontSize: 28, fontWeight: FontWeight.w800),
@@ -131,12 +132,19 @@ class SocialPage extends StatelessWidget {
   }
 }
 
-class MissionsPage extends StatelessWidget {
+class MissionsPage extends StatefulWidget {
   const MissionsPage({super.key});
+  @override
+  State<MissionsPage> createState() => _MissionsPageState();
+}
+
+class _MissionsPageState extends State<MissionsPage> {
+  String? _claimingId;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Missions & rewards')),
+      appBar: AppBar(title: Text(kLang.t('ภารกิจและรางวัล', 'Missions & rewards'))),
       body: ListenableBuilder(
         listenable: api,
         builder: (context, _) => ListView(padding: const EdgeInsets.all(12), children: [
@@ -150,11 +158,17 @@ class MissionsPage extends StatelessWidget {
                 title: Text(m.title),
                 subtitle: Text('+${m.reward} points'),
                 trailing: m.claimed
-                    ? const Text('Claimed')
+                    ? Text(kLang.t('รับแล้ว', 'Claimed'))
                     : FilledButton(
                         key: Key('claim_${m.id}'),
-                        onPressed: m.done ? () => runAction(context, () => api.claimMission(m.id), '+${m.reward} points') : null,
-                        child: const Text('Claim'),
+                        onPressed: (m.done && _claimingId == null)
+                            ? () async {
+                                setState(() => _claimingId = m.id);
+                                await runAction(context, () => api.claimMission(m.id), '+${m.reward} points');
+                                if (mounted) setState(() => _claimingId = null);
+                              }
+                            : null,
+                        child: Text(kLang.t('รับรางวัล', 'Claim')),
                       ),
               ),
             ),

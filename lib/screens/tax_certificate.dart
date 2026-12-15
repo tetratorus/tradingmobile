@@ -19,6 +19,7 @@ class _TaxCertificatePageState extends State<TaxCertificatePage> {
 
   bool _loading = true;
   bool _reporting = false;
+  int _loadGen = 0;
   TaxCertificate? _certificate;
   String? _errorMessage;
   OncallReportResult? _report;
@@ -30,6 +31,7 @@ class _TaxCertificatePageState extends State<TaxCertificatePage> {
   }
 
   Future<void> _load() async {
+    final gen = ++_loadGen;
     setState(() {
       _loading = true;
       _reporting = false;
@@ -39,14 +41,14 @@ class _TaxCertificatePageState extends State<TaxCertificatePage> {
     });
     try {
       final cert = await api.generateTaxCertificate(_taxYear);
-      if (!mounted) return;
+      if (!mounted || gen != _loadGen) return;
       setState(() {
         _certificate = cert;
         _loading = false;
       });
     } catch (e, st) {
       HapticFeedback.heavyImpact();
-      if (!mounted) return;
+      if (!mounted || gen != _loadGen) return;
       setState(() {
         _errorMessage = e.toString();
         _loading = false;
@@ -64,7 +66,7 @@ class _TaxCertificatePageState extends State<TaxCertificatePage> {
           'usd_thb_rate': api.fxSell,
         },
       );
-      if (!mounted) return;
+      if (!mounted || gen != _loadGen) return;
       setState(() {
         _reporting = false;
         _report = res;
@@ -134,9 +136,9 @@ class _TaxCertificatePageState extends State<TaxCertificatePage> {
               width: double.infinity,
               child: FilledButton.icon(
                 key: const Key('taxRetry'),
-                onPressed: _load,
+                onPressed: (_loading || _reporting) ? null : _load,
                 icon: const Icon(Icons.refresh),
-                label: const Text('ลองอีกครั้ง · Retry'),
+                label: Text(kLang.t('ลองอีกครั้ง', 'Retry')),
               ),
             ),
           ]),

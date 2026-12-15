@@ -87,13 +87,13 @@ class HomeScreen extends StatelessWidget {
       listenable: Listenable.merge([api, kLang]),
       builder: (context, _) {
         final trending = ['NVDA', 'AAPL', 'TSLA', 'KBANK'].map((s) => api.assets[s]!).toList();
-        return Stack(
+        final topPad = MediaQuery.paddingOf(context).top;
+        return ListView(
+          key: const Key('homeList'),
+          padding: EdgeInsets.zero,
           children: [
-            ListView(
-              key: const Key('homeList'),
-              children: [
             Container(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 56),
+              padding: EdgeInsets.fromLTRB(18, topPad + 12, 18, 56),
               decoration: const BoxDecoration(
                 gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [kTealDark, kTeal]),
                 borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
@@ -115,12 +115,12 @@ class HomeScreen extends StatelessWidget {
                 ]),
                 const SizedBox(height: 14),
                 Text(
-                  'สวัสดี, ${api.customerName.split(' ').first} · Hi, ${api.customerName.split(' ').first}',
+                  kLang.t('สวัสดี, ${api.customerName.split(' ').first}', 'สวัสดี, ${api.customerName.split(' ').first} · Hi, ${api.customerName.split(' ').first}'),
                   key: const Key('greeting'),
                   style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 4),
-                const Text('สินทรัพย์รวม · Total Assets', style: TextStyle(color: Color(0xFFB7DDD7), fontSize: 12)),
+                Text(kLang.t('สินทรัพย์รวม', 'สินทรัพย์รวม · Total Assets'), style: const TextStyle(color: Color(0xFFB7DDD7), fontSize: 12)),
                 AnimatedNumber(
                   value: api.totalThb,
                   format: thb,
@@ -141,7 +141,40 @@ class HomeScreen extends StatelessWidget {
                     child: Text('K Point ${api.points}', style: const TextStyle(color: kGold, fontWeight: FontWeight.w700, fontSize: 12)),
                   ),
                   const SizedBox(width: 8),
-                  const Text('ธนาคารกสิกรไทย · KASIKORNBANK', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                  Expanded(
+                    child: Text(
+                      kLang.t('ธนาคารกสิกรไทย', 'ธนาคารกสิกรไทย · KASIKORNBANK'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white60, fontSize: 11),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  KPressable(
+                    key: const Key('resetStateHome'),
+                    pressedScale: 0.92,
+                    borderRadius: BorderRadius.circular(8),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    onTap: () {
+                      HapticFeedback.mediumImpact();
+                      api.resetAll(keepSignedIn: true);
+                      kLang.reset();
+                      ScaffoldMessenger.of(context)
+                        ..clearSnackBars()
+                        ..showSnackBar(
+                          const SnackBar(content: Text('Demo state reset'), duration: Duration(seconds: 2)),
+                        );
+                    },
+                    child: const Text(
+                      'RESET',
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: Colors.white70),
+                    ),
+                  ),
                 ]),
               ]),
             ),
@@ -217,22 +250,28 @@ class HomeScreen extends StatelessWidget {
                 onTap: () => _push(context, const TaxCertificatePage()),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                 child: Row(children: [
-                  CircleAvatar(
-                    backgroundColor: const Color(0xFFFFF3DB),
-                    child: const Icon(Icons.receipt_long_outlined, color: kGold, size: 20),
+                  const CircleAvatar(
+                    backgroundColor: Color(0xFFFFF3DB),
+                    child: Icon(Icons.receipt_long_outlined, color: kGold, size: 20),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('หนังสือรับรองภาษี · Tax Certificate (50 Tawi)', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: kTealDark)),
-                      Text('Download 2026 dividend & withholding tax statement', style: TextStyle(color: Color(0xFF6B7C78), fontSize: 11.5)),
+                      Text(
+                        kLang.t('หนังสือรับรองภาษี (50 ทวิ)', 'หนังสือรับรองภาษี · Tax Certificate (50 Tawi)'),
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: kTealDark),
+                      ),
+                      Text(
+                        kLang.t('ดาวน์โหลดเอกสารภาษีปันผลปี 2569', 'Download 2026 dividend & withholding tax statement'),
+                        style: const TextStyle(color: Color(0xFF6B7C78), fontSize: 11.5),
+                      ),
                     ]),
                   ),
                   const Icon(Icons.chevron_right, color: Color(0xFF6B7C78), size: 20),
                 ]),
               ),
             ),
-            const SectionTitle('หุ้นยอดนิยม · Trending now'),
+            SectionTitle(kLang.t('หุ้นยอดนิยม', 'หุ้นยอดนิยม · Trending now')),
             for (final a in trending)
               KPressable(
                 margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
@@ -258,37 +297,7 @@ class HomeScreen extends StatelessWidget {
                   ]),
                 ]),
               ),
-            const SizedBox(height: 48),
-          ],
-        ),
-            Positioned(
-              left: 12,
-              bottom: 10,
-              child: KPressable(
-                key: const Key('resetStateHome'),
-                pressedScale: 0.92,
-                borderRadius: BorderRadius.circular(8),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: const Color(0xFFD0DEDB)),
-                  boxShadow: const [BoxShadow(color: Color(0x14064440), blurRadius: 6, offset: Offset(0, 2))],
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                onTap: () {
-                  HapticFeedback.mediumImpact();
-                  api.resetAll(keepSignedIn: true);
-                  kLang.reset();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Demo state reset'), duration: Duration(seconds: 2)),
-                  );
-                },
-                child: const Text(
-                  'RESET',
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.8, color: Color(0xFF56706B)),
-                ),
-              ),
-            ),
+            const SizedBox(height: 24),
           ],
         );
       },

@@ -152,6 +152,13 @@ class BackendClient {
     return _decode(resp);
   }
 
+  Future<dynamic> deleteJson(String path) async {
+    final resp = await _http
+        .delete(Uri.parse('$baseUrl$path'), headers: _headers())
+        .timeout(timeout);
+    return _decode(resp);
+  }
+
   dynamic _decode(http.Response resp) {
     dynamic parsed;
     if (resp.body.isNotEmpty) {

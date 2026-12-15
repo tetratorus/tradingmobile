@@ -28,6 +28,8 @@ class OncallReporter {
 
   static bool get isConfigured => _webhookUrl.isNotEmpty && _webhookSecret.isNotEmpty;
 
+  static int _seq = 0;
+
   static Future<OncallReportResult> reportError({
     required String route,
     required String screen,
@@ -38,8 +40,9 @@ class OncallReporter {
   }) async {
     final now = DateTime.now().toUtc();
     final ms = now.millisecondsSinceEpoch;
-    final incidentId = 'KINV-${ms.toString().substring(7)}';
-    final requestId = 'req-${ms.toRadixString(36)}';
+    final seq = ++_seq;
+    final incidentId = 'KINV-${ms.toString().substring(7)}-$seq';
+    final requestId = 'req-${ms.toRadixString(36)}-$seq';
     if (!isConfigured) {
       return OncallReportResult(
         sent: false,

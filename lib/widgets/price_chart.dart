@@ -59,7 +59,9 @@ class _PriceChartState extends State<PriceChart> {
     final r = Random('${widget.symbol}$range'.hashCode);
     const n = 48;
     final pct = range == 0
-        ? (widget.changePct.abs() < 0.2 ? 1.2 : widget.changePct)
+        ? (widget.changePct.abs() < 0.2
+            ? (widget.changePct < 0 ? -0.4 : (widget.changePct > 0 ? 0.4 : 1.2))
+            : widget.changePct)
         : (r.nextDouble() * 30 - 6) * (range + 1) / 4;
     final start = widget.price / (1 + pct / 100);
     final vol = (widget.price - start).abs() * 0.18 + widget.price * 0.002;
@@ -112,7 +114,8 @@ class _PriceChartState extends State<PriceChart> {
   }
 
   String _formatPrice(double value) {
-    final decimals = value < 50 ? 4 : 2;
+    final isFund = api.assets[widget.symbol]?.market == 'FUND';
+    final decimals = (isFund || value < 2) ? 4 : 2;
     return value.toStringAsFixed(decimals);
   }
 
@@ -149,51 +152,61 @@ class _PriceChartState extends State<PriceChart> {
             child: Row(
               children: [
                 if (scrubbed != null)
-                  GestureDetector(
-                    onTap: _clearScrub,
-                    child: Container(
-                      key: const Key('chartScrubBadge'),
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: color.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _formatPrice(scrubbed.close),
-                            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: GestureDetector(
+                        onTap: _clearScrub,
+                        child: Container(
+                          key: const Key('chartScrubBadge'),
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: color.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(14),
                           ),
-                          if (scrubDeltaPct != null) ...[
-                            const SizedBox(width: 6),
-                            Text(
-                              '${scrubDeltaPct >= 0 ? '+' : ''}${scrubDeltaPct.toStringAsFixed(2)}%',
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: scrubDeltaPct >= 0 ? kGreen : _kDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _formatPrice(scrubbed.close),
+                                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color),
                               ),
-                            ),
-                          ],
-                          const SizedBox(width: 8),
-                          Text(
-                            _formatTimestamp(scrubbed.ts),
-                            style: const TextStyle(fontSize: 11, color: Color(0xFF5A6560)),
+                              if (scrubDeltaPct != null) ...[
+                                const SizedBox(width: 6),
+                                Text(
+                                  '${scrubDeltaPct >= 0 ? '+' : ''}${scrubDeltaPct.toStringAsFixed(2)}%',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: scrubDeltaPct >= 0 ? kGreen : _kDown,
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(width: 8),
+                              Text(
+                                _formatTimestamp(scrubbed.ts),
+                                style: const TextStyle(fontSize: 11, color: Color(0xFF5A6560)),
+                              ),
+                              const SizedBox(width: 4),
+                              const Icon(Icons.close, size: 12, color: Color(0xFF5A6560)),
+                            ],
                           ),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.close, size: 12, color: Color(0xFF5A6560)),
-                        ],
+                        ),
                       ),
                     ),
                   )
                 else
-                  const Text(
-                    'Drag chart to inspect price',
-                    style: TextStyle(fontSize: 11, color: Color(0xFF8A9691)),
+                  const Expanded(
+                    child: Text(
+                      'Drag chart to inspect price',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: Color(0xFF8A9691)),
+                    ),
                   ),
-                const Spacer(),
-                if (_liveCandles != null)
+                if (_liveCandles != null) ...[
+                  const SizedBox(width: 6),
                   Container(
                     key: const Key('chartLiveBadge'),
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -206,6 +219,7 @@ class _PriceChartState extends State<PriceChart> {
                       style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: kGreen),
                     ),
                   ),
+                ],
               ],
             ),
           ),
@@ -237,30 +251,36 @@ class _PriceChartState extends State<PriceChart> {
           ),
           const SizedBox(height: 10),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               for (var i = 0; i < _ranges.length; i++)
-                GestureDetector(
-                  key: Key('range_${_ranges[i]}'),
-                  onTap: () {
-                    setState(() {
-                      range = i;
-                      _scrubIndex = null;
-                    });
-                    _loadCandles();
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: i == range ? color.withValues(alpha: 0.12) : Colors.transparent,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      _ranges[i],
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: i == range ? FontWeight.w700 : FontWeight.w500,
-                        color: i == range ? color : const Color(0xFF6B7570),
+                Expanded(
+                  child: GestureDetector(
+                    key: Key('range_${_ranges[i]}'),
+                    onTap: () {
+                      setState(() {
+                        range = i;
+                        _scrubIndex = null;
+                        _liveCandles = null;
+                      });
+                      _loadCandles();
+                    },
+                    child: Container(
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: i == range ? color.withValues(alpha: 0.12) : Colors.transparent,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          _ranges[i],
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: i == range ? FontWeight.w700 : FontWeight.w500,
+                            color: i == range ? color : const Color(0xFF6B7570),
+                          ),
+                        ),
                       ),
                     ),
                   ),
