@@ -120,6 +120,20 @@ void main() {
     expect(r1.incidentId, isNot(equals(r2.incidentId)));
   });
 
+  test('P1: 50 Tawi tax certificate converts US dividends at USD/THB (KINV-560327-1)', () async {
+    final m = await _signedInApi();
+    m.fxSell = 34.04;
+    final cert = await m.generateTaxCertificate(2026);
+
+    expect(cert.items.map((i) => i.symbol), containsAll(['AAPL', 'NVDA', 'PTT', 'K-USA-A']));
+    final aapl = cert.items.firstWhere((i) => i.symbol == 'AAPL');
+    final a = m.assets['AAPL']!;
+    final expectedDiv = m.holdings['AAPL']!.qty * a.price * 0.012 * 34.04;
+    expect(aapl.dividendThb, closeTo(expectedDiv, 1e-6));
+    expect(aapl.withholdingTaxThb, closeTo(expectedDiv * 0.15, 1e-6));
+    expect(m.callLog.first.status, 200);
+  });
+
   test('P2: Negative currency formatting places minus sign before currency symbol', () {
     expect(thb(-100), '-฿100.00');
     expect(usd(-42.5), '-\$42.50');
